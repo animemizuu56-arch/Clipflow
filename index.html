@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b0d1a">
+  <meta name="description" content="ClipFlow — workspace kreator video pendek. Kelola ide, naskah, jadwal, dan performa konten dalam satu tempat.">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/styles.css">
+  <title>ClipFlow — Create smarter. Publish better.</title>
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" id="sidebar">
+      <a class="brand" href="#" aria-label="ClipFlow beranda">
+        <span class="brand-mark">C</span><span>clip<span class="brand-light">flow</span></span>
+      </a>
+      <div class="workspace-label">WORKSPACE</div>
+      <nav class="nav-list" aria-label="Navigasi utama">
+        <button class="nav-item active" data-page="dashboard"><span class="nav-icon">⌂</span>Dashboard</button>
+        <button class="nav-item" data-page="ideas"><span class="nav-icon">✳</span>Idea Studio</button>
+        <button class="nav-item" data-page="scripts"><span class="nav-icon">▤</span>Script Studio</button>
+        <button class="nav-item" data-page="planner"><span class="nav-icon">▦</span>Content Planner</button>
+        <button class="nav-item" data-page="library"><span class="nav-icon">▣</span>Content Library</button>
+        <button class="nav-item" data-page="analytics"><span class="nav-icon">⌁</span>Analytics</button>
+      </nav>
+      <div class="sidebar-bottom">
+        <div class="upgrade-card"><div class="upgrade-icon">✦</div><strong>Make room for big ideas.</strong><p>Lebih banyak ruang untuk workflow kreatifmu.</p><button class="text-button" data-page="settings">Lihat pengaturan <span>→</span></button></div>
+        <button class="nav-item" data-page="settings"><span class="nav-icon">⚙</span>Pengaturan</button>
+        <div class="profile-row"><div class="avatar">C</div><div><strong>Kreator</strong><small>Free workspace</small></div><span class="profile-dots">•••</span></div>
+      </div>
+    </aside>
+    <main class="main-area">
+      <header class="topbar">
+        <button class="mobile-menu" id="menuToggle" aria-label="Buka navigasi">☰</button>
+        <div class="breadcrumb"><span>Workspace</span><b>/</b><strong id="pageCrumb">Dashboard</strong></div>
+        <div class="topbar-actions"><span class="save-status" id="saveStatus">● Tersimpan di perangkat</span><button class="icon-button" id="quickAdd" title="Tambah ide" aria-label="Tambah ide">＋</button><div class="avatar small-avatar">C</div></div>
+      </header>
+      <div class="content" id="appContent"></div>
+      <footer class="footer"><span>ClipFlow <span class="muted">v0.1 · Your creative workspace</span></span><span class="offline-indicator" id="networkStatus">● Online</span></footer>
+    </main>
+  </div>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <dialog class="modal" id="itemModal">
+    <form method="dialog" id="itemForm">
+      <div class="modal-head"><div><span class="eyebrow" id="modalEyebrow">IDEA STUDIO</span><h2 id="modalTitle">Ide baru</h2></div><button class="icon-button" value="cancel" aria-label="Tutup">×</button></div>
+      <label for="itemTitle">Judul</label><input id="itemTitle" name="title" maxlength="100" placeholder="Contoh: 3 kesalahan kreator pemula" required>
+      <label for="itemPlatform">Platform</label><select id="itemPlatform" name="platform"><option>TikTok</option><option>YouTube Shorts</option><option>Instagram Reels</option><option>Semua platform</option></select>
+      <label for="itemCategory">Kategori</label><input id="itemCategory" name="category" maxlength="40" placeholder="Edukasi, hiburan, gaming...">
+      <label for="itemNotes">Catatan</label><textarea id="itemNotes" name="notes" rows="4" placeholder="Hook, poin penting, atau catatan singkat..."></textarea>
+      <div class="modal-actions"><button class="button secondary" value="cancel">Batal</button><button class="button primary" id="saveItem" value="default">Simpan</button></div>
+    </form>
+  </dialog>
+  <script src="/app.js" defer></script>
+</body>
+</html>
