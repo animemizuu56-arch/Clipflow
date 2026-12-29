@@ -100,10 +100,16 @@ private fun palette(dark: Boolean) = if (dark) ClipPalette(
     Violet, Color(0xFF0284C7)
 )
 
+private fun normalizeSupabaseUrl(value: String): String {
+    val url = value.trim().trimEnd('/')
+    val host = url.removePrefix("https://").removePrefix("http://").substringBefore('/')
+    return if (host.isNotBlank() && !host.contains('.')) "https://$host.supabase.co" else url
+}
+
 private val supabaseClient by lazy {
     if (BuildConfig.SUPABASE_URL.isBlank() || BuildConfig.SUPABASE_PUBLISHABLE_KEY.isBlank()) null
     else createSupabaseClient(
-        supabaseUrl = BuildConfig.SUPABASE_URL,
+        supabaseUrl = normalizeSupabaseUrl(BuildConfig.SUPABASE_URL),
         supabaseKey = BuildConfig.SUPABASE_PUBLISHABLE_KEY
     ) { install(Auth) }
 }
