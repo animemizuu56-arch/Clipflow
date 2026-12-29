@@ -1,5 +1,5 @@
 // Halaman Profil: foto, nama, dan pengaturan gaya (tersimpan di perangkat ini).
-const profileKey=()=>"clipflow.profile."+(currentUser?.id||"tamu");
+const profileKey=()=>"clipflow.profile."+(currentUser?.id||(typeof isGuest==="function"&&isGuest()?guestWorkspaceId():"tamu"));
 function readProfile(){try{return {name:"",avatar:"",...JSON.parse(localStorage.getItem(profileKey()))}}catch{return {name:"",avatar:""}}}
 function writeProfile(profile){try{localStorage.setItem(profileKey(),JSON.stringify(profile));return true}catch{return false}}
 const displayName=()=>readProfile().name.trim()||currentUser?.email?.split("@")[0]||"Kreator";
