@@ -12,7 +12,7 @@ ClipFlow adalah workspace untuk kreator video pendek yang ingin mengelola ide, n
 - Content Planner: kalender dan daftar jadwal.
 - Content Library: pencarian ide dan naskah tersimpan.
 - Analytics: pencatatan performa manual dan grafik sederhana.
-- PWA: manifest, service worker, dan app-shell caching.
+- PWA: bisa dipasang di ponsel dan komputer, serta bisa dibuka saat offline.
 - Ekspor dan hapus data lokal.
 
 ## Menjalankan secara lokal

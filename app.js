@@ -14,7 +14,9 @@ const content = document.getElementById("appContent");
 const modal = document.getElementById("itemModal");
 const form = document.getElementById("itemForm");
 const toastEl = document.getElementById("toast");
-const titles = {dashboard:"Dashboard",ideas:"Idea Studio",scripts:"Script Studio",planner:"Content Planner",library:"Content Library",analytics:"Analytics",settings:"Pengaturan"};
+const titles = {dashboard:"Beranda",ideas:"Ide",scripts:"Naskah",planner:"Jadwal",library:"Koleksi",analytics:"Performa",settings:"Pengaturan"};
+const DELETE_QUEUE = "clipflow.pendingDeletes";
+const TABLES = {ideas:"ideas",scripts:"scripts",events:"planner_events",metrics:"analytics_metrics"};
 function loadState(){try{return {...initialState,...JSON.parse(localStorage.getItem(storageKey)||"{}")}}catch{return {...initialState}}}
 function hasLocalData(value){return ["ideas","scripts","events","metrics"].some(key=>Array.isArray(value?.[key])&&value[key].length>0)}
 function toCloudRows(snapshot,userId){
@@ -35,11 +37,12 @@ async function uploadSnapshot(snapshot,userId){
 }
 async function syncStateToCloud(){
   if(!cloudReady||!currentUser)return;
-  try{await uploadSnapshot(state,currentUser.id);document.getElementById("saveStatus").textContent="● Tersinkron ke cloud"}
-  catch(error){document.getElementById("saveStatus").textContent="● Menunggu sinkronisasi";console.error("ClipFlow sync:",error);toast("Data tersimpan di perangkat, tetapi sinkronisasi cloud gagal. Periksa koneksi.")}
+  try{await uploadSnapshot(state,currentUser.id);document.getElementById("saveStatus").textContent="Tersinkron"}
+  catch(error){document.getElementById("saveStatus").textContent="Belum tersinkron";console.error("ClipFlow sync:",error);toast("Data tersimpan di perangkat, tetapi sinkronisasi cloud gagal. Periksa koneksi.")}
 }
-function saveState(){localStorage.setItem(storageKey,JSON.stringify(state));document.getElementById("saveStatus").textContent=cloudReady?"● Menyinkronkan...":"● Tersimpan di perangkat";if(cloudReady)syncStateToCloud()}
+function saveState(){localStorage.setItem(storageKey,JSON.stringify(state));document.getElementById("saveStatus").textContent=cloudReady?"Menyinkronkan...":"Tersimpan di perangkat";if(cloudReady)syncStateToCloud()}
 async function loadCloudState(user){
+  await flushDeletes(user.id);
   const cached=loadState();
   const legacyPending=!localStorage.getItem("clipflow.legacy.reviewed")&&hasLocalData(legacyState);
   if(legacyPending){
@@ -69,8 +72,13 @@ async function activateUser(user){
   storageKey=STORAGE_KEY+"."+user.id;state=loadState();
   document.getElementById("authScreen").hidden=true;document.getElementById("appShell").hidden=false;
   document.querySelector(".profile-row strong").textContent=user.email||"Kreator";
-  try{await loadCloudState(user);cloudReady=true;saveState();render();document.getElementById("saveStatus").textContent="● Tersinkron ke cloud"}
-  catch(error){console.error("ClipFlow load:",error);activeUserId=null;currentUser=null;cloudReady=false;document.getElementById("appShell").hidden=true;document.getElementById("authScreen").hidden=false;document.getElementById("authMessage").textContent="Gagal memuat data cloud: "+(error.message||"periksa koneksi");document.getElementById("authMessage").className="auth-message error"}
+  document.querySelector(".avatar").textContent=(user.email||"C")[0].toUpperCase();
+  render();
+  try{await loadCloudState(user);cloudReady=true;saveState();render();document.getElementById("saveStatus").textContent="Tersinkron"}
+  catch(error){console.error("ClipFlow load:",error);
+    // Offline: tetap buka aplikasi dengan salinan di perangkat, sinkron lagi saat online.
+    if(!navigator.onLine){activeUserId=null;document.getElementById("saveStatus").textContent="Offline, tersimpan di perangkat";return}
+    activeUserId=null;currentUser=null;cloudReady=false;document.getElementById("appShell").hidden=true;document.getElementById("authScreen").hidden=false;document.getElementById("authMessage").textContent="Gagal memuat data cloud: "+(error.message||"periksa koneksi");document.getElementById("authMessage").className="auth-message error"}
 }
 function showSignedOut(){
   activeUserId=null;currentUser=null;cloudReady=false;state={...initialState};
@@ -84,44 +92,189 @@ async function initAuth(){
   if(error){document.getElementById("authMessage").textContent=error.message;return}
   if(data.session?.user)await activateUser(data.session.user);else showSignedOut();
 }
-
-function toast(message){toastEl.textContent=message;toastEl.classList.add("show");clearTimeout(toast.timer);toast.timer=setTimeout(()=>toastEl.classList.remove("show"),2400)}
+const icon=name=>`<svg class="i" aria-hidden="true"><use href="#i-${name}"/></svg>`;
+function toast(message){toastEl.textContent=message;toastEl.classList.add("show");clearTimeout(toast.timer);toast.timer=setTimeout(()=>toastEl.classList.remove("show"),2600)}
 function escapeHTML(value=""){return String(value).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 function dateKey(date){const y=date.getFullYear(),m=String(date.getMonth()+1).padStart(2,"0"),d=String(date.getDate()).padStart(2,"0");return `${y}-${m}-${d}`}
-function dateLabel(value){return new Date(value).toLocaleDateString("id-ID",{day:"numeric",month:"short",year:"numeric"})}
-function setPage(page){currentPage=page;document.querySelectorAll(".nav-item[data-page]").forEach(b=>b.classList.toggle("active",b.dataset.page===page));document.getElementById("pageCrumb").textContent=titles[page];document.getElementById("sidebar").classList.remove("open");render()}
-function heading(kicker,title,description,button=""){return `<div class="page-heading"><div><span class="eyebrow">${kicker}</span><h1>${title}</h1><p>${description}</p></div>${button}</div>`}
-function stat(label,value,foot,icon){return `<div class="stat-card"><div class="stat-top"><span>${label}</span><span class="stat-icon">${icon}</span></div><div class="stat-value">${value}</div><div class="stat-foot">${foot}</div></div>`}
-function empty(icon,title,desc,button){return `<div class="empty-state"><div class="empty-icon">${icon}</div><strong>${title}</strong><p>${desc}</p>${button||""}</div>`}
-function card(item,type){const status=item.status||"Ide";const pill=status==="Selesai"?"green":status==="Dikerjakan"?"amber":"";return `<article class="item-card"><div class="card-meta"><span class="pill ${pill}">${escapeHTML(status)}</span><span>${escapeHTML(item.platform||"Semua platform")}</span></div><h3>${escapeHTML(item.title)}</h3><p>${escapeHTML(item.notes||item.category||"Belum ada catatan tambahan.")}</p><div class="card-meta"><span>${escapeHTML(item.category||"Tanpa kategori")}</span><span>${dateLabel(item.updatedAt||item.createdAt)}</span></div><div class="card-actions"><button class="mini-button" data-edit="${type}" data-id="${item.id}">Edit</button><button class="mini-button" data-status="${type}" data-id="${item.id}">Ubah status</button><button class="mini-button" data-delete="${type}" data-id="${item.id}">Hapus</button></div></article>`}
-function renderDashboard(){const recent=[...state.ideas,...state.scripts].sort((a,b)=>(b.updatedAt||b.createdAt).localeCompare(a.updatedAt||a.createdAt)).slice(0,4);return heading("YOUR CREATIVE WORKSPACE","Ide bagus layak jadi karya.","Satu ruang untuk merencanakan, menulis, dan mengembangkan kontenmu.",'<button class="button primary" data-action="new-idea">＋ Buat ide baru</button>')+`<section class="stats-grid">${stat("Total ide",state.ideas.length,"Semua ide tersimpan","✳")}${stat("Naskah",state.scripts.length,"Draft yang kamu tulis","▤")}${stat("Terjadwal",state.events.length,"Konten dalam kalender","▦")}${stat("Konten selesai",[...state.ideas,...state.scripts].filter(x=>x.status==="Selesai").length,"Ditandai selesai","✓")}</section><div class="dashboard-grid"><section class="panel"><div class="panel-head"><h2>Aktivitas terbaru</h2><button class="subtle-link" data-page="library">Lihat library →</button></div>${recent.length?`<div class="activity-list">${recent.map(x=>`<div class="activity-row"><span class="activity-dot"></span><div><strong>${escapeHTML(x.title)}</strong><small>${x.kind==="script"?"Naskah":"Ide"} · ${escapeHTML(x.platform||"")}</small></div><span class="activity-time">${dateLabel(x.updatedAt||x.createdAt)}</span></div>`).join("")}</div>`:empty("✳","Belum ada aktivitas","Mulai dengan menyimpan ide konten pertamamu.",'<button class="button primary" data-action="new-idea">Tambah ide</button>')}</section><section class="panel"><div class="panel-head"><h2>Mulai lebih cepat</h2></div><div class="quick-grid"><button class="quick-action" data-action="new-idea"><span>✳</span><strong>Tangkap ide</strong><small>Simpan inspirasi baru</small></button><button class="quick-action" data-action="new-script"><span>▤</span><strong>Tulis naskah</strong><small>Susun alur video</small></button><button class="quick-action" data-page="planner"><span>▦</span><strong>Atur jadwal</strong><small>Rencanakan publikasi</small></button><button class="quick-action" data-page="analytics"><span>⌁</span><strong>Catat performa</strong><small>Pantau perkembangan</small></button></div></section></div><div class="section-row"><h2>Ide terbaru</h2><button class="subtle-link" data-page="ideas">Buka Idea Studio →</button></div><div class="item-grid">${state.ideas.slice(0,3).map(x=>card(x,"ideas")).join("")||empty("✧","Ruang ide masih kosong","Ide pertamamu akan muncul di sini.")}</div>`}
-function renderIdeas(){return heading("IDEA STUDIO","Semua ide dimulai di sini.","Tangkap inspirasi, tambahkan konteks, lalu ubah menjadi konten.",'<button class="button primary" data-action="new-idea">＋ Tambah ide</button>')+`<div class="toolbar"><input class="search-input" id="ideaSearch" placeholder="Cari judul atau catatan..."><select class="filter-select" id="ideaFilter"><option value="">Semua status</option><option>Ide</option><option>Dikerjakan</option><option>Selesai</option></select></div><div class="item-grid" id="ideaGrid">${state.ideas.map(x=>card(x,"ideas")).join("")||empty("✳","Belum ada ide tersimpan","Catat ide sekecil apa pun. Kamu bisa mengembangkannya nanti.",'<button class="button primary" data-action="new-idea">Buat ide pertama</button>')}</div>`}
-function renderScripts(){return heading("SCRIPT STUDIO","Ubah ide jadi cerita.","Tulis hook, isi, dan penutup dalam satu editor yang sederhana.",'<button class="button primary" data-action="new-script">＋ Naskah baru</button>')+`<div class="script-editor"><section class="editor-main"><span class="eyebrow">EDITOR NASKAH</span><input id="scriptTitle" placeholder="Judul naskah kamu..." maxlength="100"><textarea id="scriptBody" placeholder="HOOK\nMulai dengan kalimat yang membuat orang berhenti scroll...\n\nISI\nJelaskan inti videomu...\n\nPENUTUP\nAjak penonton melakukan sesuatu..."></textarea><div class="editor-actions"><span class="word-count" id="wordCount">0 kata</span><button class="button primary" id="saveScript">Simpan naskah</button></div></section><aside class="editor-side"><div class="panel"><h3>✦ Formula sederhana</h3><p><b>Hook:</b> Buat penonton penasaran dalam beberapa detik pertama.</p><p style="margin-top:9px"><b>Isi:</b> Sampaikan satu pesan utama dengan runtut.</p><p style="margin-top:9px"><b>Penutup:</b> Beri kesimpulan atau ajakan yang relevan.</p></div><div class="panel"><h3>Naskah tersimpan</h3><p>${state.scripts.length} naskah ada di library kamu.</p><button class="text-button" data-page="library" style="margin-top:10px">Buka library →</button></div></aside></div>`}
-function renderPlanner(){const now=new Date();const year=now.getFullYear(),month=now.getMonth();const first=new Date(year,month,1).getDay();const days=new Date(year,month+1,0).getDate();const cells=Array.from({length:first},()=>'<div class="calendar-cell"></div>');for(let d=1;d<=days;d++){const key=dateKey(new Date(year,month,d));const events=state.events.filter(e=>e.date===key);cells.push(`<div class="calendar-cell ${d===now.getDate()?"today":""}"><b>${d}</b>${events.map(e=>`<span class="calendar-event" title="${escapeHTML(e.title)}">${escapeHTML(e.title)}</span>`).join("")}</div>`)}return heading("CONTENT PLANNER","Rencanakan konsistensi.","Atur ide publikasi agar proses kreatif lebih terarah.",'<button class="button primary" data-action="new-event">＋ Jadwalkan konten</button>')+`<section class="panel"><div class="panel-head"><h2>${now.toLocaleDateString("id-ID",{month:"long",year:"numeric"})}</h2><span class="muted">${state.events.length} jadwal tersimpan</span></div><div class="calendar-wrap"><div class="calendar">${["Min","Sen","Sel","Rab","Kam","Jum","Sab"].map(d=>`<div class="calendar-cell head">${d}</div>`).join("")}${cells.join("")}</div></div></section><div class="section-row"><h2>Daftar jadwal</h2></div><div class="item-grid">${state.events.map(e=>`<article class="item-card"><div class="card-meta"><span class="pill">${dateLabel(e.date)}</span><span>${escapeHTML(e.platform)}</span></div><h3>${escapeHTML(e.title)}</h3><div class="card-actions"><button class="mini-button" data-delete="events" data-id="${e.id}">Hapus jadwal</button></div></article>`).join("")||empty("▦","Belum ada jadwal","Tambahkan rencana publikasi pertamamu.")}</div>`}
-function renderLibrary(){const all=[...state.ideas.map(x=>({...x,kind:"Ide"})),...state.scripts.map(x=>({...x,kind:"Naskah"}))];return heading("CONTENT LIBRARY","Semua karya, satu tempat.","Cari kembali ide dan naskah yang pernah kamu simpan.")+`<div class="toolbar"><input class="search-input" id="librarySearch" placeholder="Cari konten..."><select class="filter-select" id="libraryFilter"><option value="">Semua jenis</option><option>Ide</option><option>Naskah</option></select></div><div class="item-grid" id="libraryGrid">${all.map(x=>card(x,x.kind==="Ide"?"ideas":"scripts")).join("")||empty("▣","Library masih kosong","Ide dan naskah yang kamu simpan akan tampil di sini.")}</div>`}
-function renderAnalytics(){const total=state.metrics.reduce((s,m)=>s+Number(m.views||0),0);const max=Math.max(1,...state.metrics.map(m=>Number(m.views||0)));return heading("ANALYTICS","Belajar dari performa.","Catat hasil konten secara manual dan lihat perkembangannya.",'<button class="button primary" data-action="new-metric">＋ Catat performa</button>')+`<div class="stats-grid">${stat("Total views",total.toLocaleString("id-ID"),"Dari catatan yang kamu input","◉")}${stat("Konten dicatat",state.metrics.length,"Riwayat performa","▤")}${stat("Total likes",state.metrics.reduce((s,m)=>s+Number(m.likes||0),0).toLocaleString("id-ID"),"Dari catatan yang kamu input","♡")}${stat("Total komentar",state.metrics.reduce((s,m)=>s+Number(m.comments||0),0).toLocaleString("id-ID"),"Dari catatan yang kamu input","☷")}</div><section class="panel"><div class="panel-head"><h2>Views per konten</h2><span class="muted">Data manual</span></div>${state.metrics.length?`<div class="analytics-chart">${state.metrics.slice(-8).map(m=>`<div class="chart-bar-wrap"><div class="chart-bar" style="height:${Math.max(3,Number(m.views)/max*100)}%"></div><small>${escapeHTML(m.title.slice(0,9))}</small></div>`).join("")}</div>`:'<div class="empty-state">Belum ada data performa. Tambahkan catatan untuk mulai melihat grafik.</div>'}</section><div class="section-row"><h2>Riwayat performa</h2></div><div class="item-grid">${state.metrics.map(m=>`<article class="item-card"><h3>${escapeHTML(m.title)}</h3><p>${Number(m.views).toLocaleString("id-ID")} views · ${Number(m.likes).toLocaleString("id-ID")} likes · ${Number(m.comments).toLocaleString("id-ID")} komentar</p><div class="card-meta"><span>${escapeHTML(m.platform)}</span><span>${dateLabel(m.createdAt)}</span></div><div class="card-actions"><button class="mini-button" data-delete="metrics" data-id="${m.id}">Hapus</button></div></article>`).join("")||""}</div>`}
-function renderSettings(){return heading("PREFERENCES","Pengaturan workspace.","Kelola data dan preferensi dasar ClipFlow.")+`<section class="panel settings-list"><div class="settings-row"><div><strong>Akun aktif</strong><p>${escapeHTML(currentUser?.email||"")}</p></div><span class="pill green">Supabase Auth</span></div><div class="settings-row"><div><strong>Penyimpanan cloud</strong><p>Ide, naskah, jadwal, dan performa disimpan di akunmu.</p></div><span class="pill green">Sinkron aktif</span></div><div class="settings-row"><div><strong>Mode offline</strong><p>Data yang sudah dimuat tetap tersimpan lokal dan disinkronkan saat online.</p></div><span class="pill green">Aktif</span></div><div class="settings-row"><div><strong>Ekspor data</strong><p>Unduh salinan ide, naskah, jadwal, dan metrikmu.</p></div><button class="button secondary" id="exportData">Ekspor JSON</button></div><div class="settings-row"><div><strong>Hapus semua data lokal</strong><p>Tindakan ini menghapus data ClipFlow dari browser ini.</p></div><button class="button danger" id="clearData">Hapus data</button></div><p class="muted">Gunakan akun pribadi dan selalu keluar setelah memakai perangkat bersama.</p></section>`}
-function render(){const pages={dashboard:renderDashboard,ideas:renderIdeas,scripts:renderScripts,planner:renderPlanner,library:renderLibrary,analytics:renderAnalytics,settings:renderSettings};content.innerHTML=pages[currentPage]();bindDynamic()}
-function openModal(type,item=null){editing=item?{type,id:item.id}:null;form.reset();document.getElementById("modalEyebrow").textContent=type==="ideas"?"IDEA STUDIO":type==="scripts"?"SCRIPT STUDIO":type==="events"?"CONTENT PLANNER":"ANALYTICS";document.getElementById("modalTitle").textContent=item?"Edit konten":({ideas:"Ide baru",scripts:"Naskah baru",events:"Jadwal baru",metrics:"Catat performa"}[type]);document.getElementById("itemCategory").closest(".form-field").style.display=type==="metrics"||type==="events"?"none":"";document.getElementById("itemNotes").closest(".form-field").style.display=type==="metrics"?"none":"";document.getElementById("itemPlatform").innerHTML=["TikTok","YouTube Shorts","Instagram Reels","Semua platform"].map(x=>`<option>${x}</option>`).join("");if(type==="events"){document.getElementById("itemCategory").closest(".form-field").style.display="";document.getElementById("itemCategory").placeholder="Tanggal (YYYY-MM-DD)";document.getElementById("itemCategory").value=item?.date||dateKey(new Date())}else{document.getElementById("itemCategory").placeholder="Edukasi, hiburan, gaming..."}if(item){document.getElementById("itemTitle").value=item.title||"";document.getElementById("itemPlatform").value=item.platform||"TikTok";document.getElementById("itemCategory").value=item.category||"";document.getElementById("itemNotes").value=item.notes||""}modal.dataset.type=type;modal.showModal()}
-async function deleteCloudRecord(type,id){
-  if(!cloudReady||!currentUser)return;
-  const table=({ideas:"ideas",scripts:"scripts",events:"planner_events",metrics:"analytics_metrics"})[type];
-  if(!table)return;
-  const {error}=await supabaseClient.from(table).delete().eq("id",id).eq("user_id",currentUser.id);
-  if(error)toast("Item terhapus lokal, tetapi gagal dihapus dari cloud.");
+function dateLabel(value){const d=/^\d{4}-\d{2}-\d{2}$/.test(value)?new Date(value+"T00:00:00"):new Date(value);return d.toLocaleDateString("id-ID",{day:"numeric",month:"short",year:"numeric"})}
+const num=value=>Number(value||0).toLocaleString("id-ID");
+const allContent=()=>[...state.ideas.map(x=>({...x,kind:"Ide"})),...state.scripts.map(x=>({...x,kind:"Naskah"}))];
+
+function setPage(page){
+  currentPage=page;
+  document.querySelectorAll("[data-page].nav-item,[data-page].tab").forEach(b=>{const on=b.dataset.page===page;b.classList.toggle("active",on);on?b.setAttribute("aria-current","page"):b.removeAttribute("aria-current")});
+  document.getElementById("pageCrumb").textContent=titles[page];
+  closeMenu();render();window.scrollTo(0,0);
 }
-function bindDynamic(){content.querySelectorAll("[data-page]").forEach(b=>b.addEventListener("click",()=>setPage(b.dataset.page)));content.querySelectorAll("[data-action]").forEach(b=>b.addEventListener("click",()=>{const a=b.dataset.action;if(a==="new-idea")openModal("ideas");if(a==="new-script")openModal("scripts");if(a==="new-event")openModal("events");if(a==="new-metric")openModal("metrics")}));content.querySelectorAll("[data-edit]").forEach(b=>b.addEventListener("click",()=>{const item=state[b.dataset.edit].find(x=>x.id===b.dataset.id);if(item)openModal(b.dataset.edit,item)}));content.querySelectorAll("[data-delete]").forEach(b=>b.addEventListener("click",()=>{if(!confirm("Hapus item ini?"))return;state[b.dataset.delete]=state[b.dataset.delete].filter(x=>x.id!==b.dataset.id);saveState();deleteCloudRecord(b.dataset.delete,b.dataset.id);render();toast("Item dihapus.")}));content.querySelectorAll("[data-status]").forEach(b=>b.addEventListener("click",()=>{const item=state[b.dataset.status].find(x=>x.id===b.dataset.id);if(!item)return;item.status=({Ide:"Dikerjakan",Dikerjakan:"Selesai",Selesai:"Ide"})[item.status||"Ide"];item.updatedAt=new Date().toISOString();saveState();render();toast("Status diperbarui.")}));const search=(id,grid,filterId)=>{const el=document.getElementById(id);if(!el)return;const run=()=>{const q=el.value.toLowerCase(),f=filterId?document.getElementById(filterId).value:"";const source=grid==="ideaGrid"?state.ideas:grid==="libraryGrid"?[...state.ideas.map(x=>({...x,kind:"Ide"})),...state.scripts.map(x=>({...x,kind:"Naskah"}))]:[];document.getElementById(grid).innerHTML=source.filter(x=>(grid==="libraryGrid"?(!f||x.kind===f):(!f||x.status===f))&&(`${x.title} ${x.notes} ${x.category}`.toLowerCase().includes(q))).map(x=>card(x,x.kind==="Naskah"?"scripts":"ideas")).join("")||empty("⌕","Tidak ditemukan","Coba kata kunci atau filter lain.")};el.addEventListener("input",run);if(filterId)document.getElementById(filterId).addEventListener("change",run)};search("ideaSearch","ideaGrid","ideaFilter");search("librarySearch","libraryGrid","libraryFilter");const title=document.getElementById("scriptTitle"),body=document.getElementById("scriptBody");if(title&&body){body.addEventListener("input",()=>document.getElementById("wordCount").textContent=`${body.value.trim()?body.value.trim().split(/\s+/).length:0} kata`);document.getElementById("saveScript").addEventListener("click",()=>{if(!title.value.trim()){toast("Isi judul naskah terlebih dahulu.");title.focus();return}const item={id:crypto.randomUUID(),title:title.value.trim(),notes:body.value,platform:"Semua platform",category:"Naskah",status:"Dikerjakan",createdAt:new Date().toISOString(),updatedAt:new Date().toISOString(),kind:"script"};state.scripts.unshift(item);saveState();toast("Naskah berhasil disimpan.");title.value="";body.value="";document.getElementById("wordCount").textContent="0 kata"})}const exportBtn=document.getElementById("exportData");if(exportBtn)exportBtn.addEventListener("click",()=>{const blob=new Blob([JSON.stringify(state,null,2)],{type:"application/json"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="clipflow-backup.json";a.click();URL.revokeObjectURL(url)});const clearBtn=document.getElementById("clearData");if(clearBtn)clearBtn.addEventListener("click",()=>{if(confirm("Yakin ingin menghapus seluruh data ClipFlow di browser ini? Tindakan ini tidak bisa dibatalkan.")){state={...initialState};saveState();render();toast("Data lokal dihapus.")}})}
-form.addEventListener("submit",e=>{e.preventDefault();const type=modal.dataset.type,title=document.getElementById("itemTitle").value.trim();if(!title){toast("Judul wajib diisi.");return}const now=new Date().toISOString(),platform=document.getElementById("itemPlatform").value,category=document.getElementById("itemCategory").value.trim(),notes=document.getElementById("itemNotes").value.trim();if(type==="metrics"){const readMetric=label=>{const raw=prompt(`Jumlah ${label}:`,"0");if(raw===null)return null;const value=Number(raw);if(!Number.isSafeInteger(value)||value<0){toast(`Jumlah ${label} harus berupa bilangan bulat nol atau lebih.`);return undefined}return value};const views=readMetric("views");if(views===null||views===undefined)return;const likes=readMetric("likes");if(likes===null||likes===undefined)return;const comments=readMetric("komentar");if(comments===null||comments===undefined)return;state.metrics.unshift({id:crypto.randomUUID(),title,platform,views,likes,comments,createdAt:now})}else if(type==="events"){const parts=category.split("-").map(Number),checkDate=new Date(parts[0],parts[1]-1,parts[2]);if(!/^\d{4}-\d{2}-\d{2}$/.test(category)||parts.length!==3||checkDate.getFullYear()!==parts[0]||checkDate.getMonth()!==parts[1]-1||checkDate.getDate()!==parts[2]){toast("Tanggal tidak valid. Gunakan format YYYY-MM-DD.");return}state.events.push({id:crypto.randomUUID(),title,platform,date:category,createdAt:now})}else if(editing){const item=state[type].find(x=>x.id===editing.id);if(item)Object.assign(item,{title,platform,category,notes,updatedAt:now})}else{state[type].unshift({id:crypto.randomUUID(),title,platform,category,notes,status:type==="ideas"?"Ide":"Dikerjakan",createdAt:now,updatedAt:now})}saveState();modal.close();render();toast("Berhasil disimpan.")});
-document.getElementById("authToggle").addEventListener("click",()=>{authMode=authMode==="login"?"signup":"login";document.getElementById("authTitle").textContent=authMode==="login"?"Selamat datang kembali.":"Buat akun ClipFlow.";document.getElementById("authDescription").textContent=authMode==="login"?"Masuk untuk melanjutkan workspace ClipFlow-mu.":"Daftar untuk menyimpan ide dan naskahmu di cloud.";document.getElementById("authSubmit").textContent=authMode==="login"?"Masuk":"Buat akun";document.getElementById("authToggle").textContent=authMode==="login"?"Belum punya akun? Daftar":"Sudah punya akun? Masuk";document.getElementById("authPassword").value="";document.getElementById("authMessage").textContent=""});
-document.getElementById("authForm").addEventListener("submit",async e=>{e.preventDefault();const email=document.getElementById("authEmail").value.trim(),password=document.getElementById("authPassword").value,button=document.getElementById("authSubmit"),message=document.getElementById("authMessage");button.disabled=true;button.textContent="Memproses...";
+function closeMenu(){document.getElementById("sidebar").classList.remove("open")}
+const button=(action,label)=>`<button type="button" class="button primary" data-action="${action}">${icon("plus")}${label}</button>`;
+const heading=(title,description,extra="")=>`<div class="page-heading"><div><h1>${title}</h1><p>${description}</p></div>${extra}</div>`;
+const stat=(label,value,name)=>`<div class="stat glass">${icon(name)}<strong>${value}</strong><span>${label}</span></div>`;
+const empty=(name,title,desc,extra="")=>`<div class="empty-state glass">${icon(name)}<strong>${title}</strong><p>${desc}</p>${extra}</div>`;
+const statusClass=status=>status==="Selesai"?"done":status==="Dikerjakan"?"doing":"";
+const iconButton=(attr,type,id,name,label)=>`<button type="button" class="icon-button" data-${attr}="${type}" data-id="${escapeHTML(id)}" aria-label="${label}" title="${label}">${icon(name)}</button>`;
+function card(item,type){
+  const status=item.status||"Ide";
+  return `<article class="item-card glass"><div class="card-meta"><span class="pill ${statusClass(status)}">${escapeHTML(status)}</span><span>${escapeHTML(item.platform||"Semua platform")}</span></div><h3>${escapeHTML(item.title)}</h3><p>${escapeHTML(item.notes||"Belum ada catatan.")}</p><div class="card-meta"><span>${escapeHTML(item.category||"Tanpa kategori")}, ${dateLabel(item.updatedAt||item.createdAt)}</span><span class="card-actions">${iconButton("status",type,item.id,"cycle","Ubah status")}${iconButton("edit",type,item.id,"edit","Edit")}${iconButton("delete",type,item.id,"trash","Hapus")}</span></div></article>`;
+}
+function renderDashboard(){
+  const recent=allContent().sort((a,b)=>(b.updatedAt||b.createdAt).localeCompare(a.updatedAt||a.createdAt)).slice(0,5);
+  const today=dateKey(new Date());
+  const next=state.events.filter(e=>e.date>=today).sort((a,b)=>a.date.localeCompare(b.date))[0];
+  const done=allContent().filter(x=>x.status==="Selesai").length;
+  return `<section class="hero glass"><div><h1>Mau bikin video apa hari ini?</h1><p>${next?`Jadwal terdekat: <b>${escapeHTML(next.title)}</b>, ${dateLabel(next.date)}.`:"Belum ada video yang dijadwalkan."}</p></div><div class="hero-actions">${button("new-idea","Catat ide")}<button type="button" class="button secondary" data-page="scripts">${icon("script")}Tulis naskah</button></div></section>
+  <section class="stats-grid">${stat("Ide",state.ideas.length,"idea")}${stat("Naskah",state.scripts.length,"script")}${stat("Terjadwal",state.events.length,"plan")}${stat("Selesai",done,"check")}</section>
+  <section class="panel glass"><div class="panel-head"><h2>Terakhir dikerjakan</h2><button type="button" class="text-button" data-page="library">Lihat semua</button></div>${recent.length?`<ul class="activity-list">${recent.map(x=>`<li>${icon(x.kind==="Naskah"?"script":"idea")}<div><strong>${escapeHTML(x.title)}</strong><small>${x.kind}, ${dateLabel(x.updatedAt||x.createdAt)}</small></div><span class="pill ${statusClass(x.status)}">${escapeHTML(x.status||"Ide")}</span></li>`).join("")}</ul>`:`<p class="muted">Ide dan naskah yang kamu simpan akan muncul di sini.</p>`}</section>`;
+}
+const toolbar=(prefix,placeholder,label,options)=>`<div class="toolbar"><label class="search">${icon("search")}<input id="${prefix}Search" type="search" placeholder="${placeholder}" aria-label="${placeholder}"></label><select id="${prefix}Filter" aria-label="${label}"><option value="">${label}</option>${options.map(o=>`<option>${o}</option>`).join("")}</select></div>`;
+function renderIdeas(){return heading("Ide","Catat dulu, kembangkan nanti.",button("new-idea","Tambah ide"))+toolbar("idea","Cari judul atau catatan","Semua status",["Ide","Dikerjakan","Selesai"])+`<div class="item-grid" id="ideaGrid">${state.ideas.map(x=>card(x,"ideas")).join("")||empty("idea","Belum ada ide","Catat ide sekecil apa pun.",button("new-idea","Buat ide pertama"))}</div>`}
+function renderScripts(){
+  return heading("Naskah","Susun hook, isi, dan penutup.")+`<div class="script-layout"><section class="editor glass"><label for="scriptTitle">Judul</label><input id="scriptTitle" placeholder="Judul naskah" maxlength="100"><label for="scriptBody">Isi naskah</label><textarea id="scriptBody" placeholder="HOOK&#10;Kalimat yang membuat orang berhenti scroll&#10;&#10;ISI&#10;Satu pesan utama&#10;&#10;PENUTUP&#10;Ajak penonton melakukan sesuatu"></textarea><div class="editor-actions"><span class="muted" id="wordCount">0 kata</span><button type="button" class="button primary" id="saveScript">Simpan naskah</button></div></section><aside class="panel glass guide"><h2>Susunan naskah</h2><dl><dt>Hook</dt><dd>Buat penonton penasaran di detik pertama.</dd><dt>Isi</dt><dd>Sampaikan satu pesan secara runtut.</dd><dt>Penutup</dt><dd>Beri kesimpulan atau ajakan.</dd></dl></aside></div>`+`<div class="section-row"><h2>Naskah tersimpan</h2></div><div class="item-grid">${state.scripts.map(x=>card(x,"scripts")).join("")||empty("script","Belum ada naskah","Naskah yang disimpan muncul di sini.")}</div>`;
+}
+function renderPlanner(){
+  const now=new Date(),year=now.getFullYear(),month=now.getMonth();
+  const cells=Array.from({length:new Date(year,month,1).getDay()},()=>'<div class="day blank"></div>');
+  for(let d=1;d<=new Date(year,month+1,0).getDate();d++){
+    const events=state.events.filter(e=>e.date===dateKey(new Date(year,month,d)));
+    cells.push(`<div class="day ${d===now.getDate()?"today":""} ${events.length?"has-event":""}"><b>${d}</b>${events.map(e=>`<span title="${escapeHTML(e.title)}">${escapeHTML(e.title)}</span>`).join("")}</div>`);
+  }
+  const list=[...state.events].sort((a,b)=>a.date.localeCompare(b.date));
+  return heading("Jadwal","Atur kapan videomu tayang.",button("new-event","Jadwalkan"))+`<section class="panel glass"><div class="panel-head"><h2>${now.toLocaleDateString("id-ID",{month:"long",year:"numeric"})}</h2></div><div class="calendar">${["Min","Sen","Sel","Rab","Kam","Jum","Sab"].map(d=>`<div class="weekday">${d}</div>`).join("")}${cells.join("")}</div></section><div class="section-row"><h2>Daftar jadwal</h2></div><div class="item-grid">${list.map(e=>`<article class="item-card glass"><div class="card-meta"><span class="pill">${dateLabel(e.date)}</span><span>${escapeHTML(e.platform)}</span></div><h3>${escapeHTML(e.title)}</h3><div class="card-meta"><span></span>${iconButton("delete","events",e.id,"trash","Hapus jadwal")}</div></article>`).join("")||empty("plan","Belum ada jadwal","Tambahkan rencana tayang pertamamu.")}</div>`;
+}
+function renderLibrary(){return heading("Koleksi","Semua ide dan naskahmu.")+toolbar("library","Cari konten","Semua jenis",["Ide","Naskah"])+`<div class="item-grid" id="libraryGrid">${allContent().map(x=>card(x,x.kind==="Ide"?"ideas":"scripts")).join("")||empty("library","Koleksi masih kosong","Ide dan naskah yang disimpan muncul di sini.")}</div>`}
+function renderAnalytics(){
+  const sum=key=>state.metrics.reduce((s,m)=>s+Number(m[key]||0),0);
+  const recent=state.metrics.slice(0,8).reverse();
+  const max=Math.max(1,...recent.map(m=>Number(m.views||0)));
+  return heading("Performa","Catat hasil videomu untuk melihat mana yang berhasil.",button("new-metric","Catat hasil"))+`<div class="stats-grid">${stat("Tayangan",num(sum("views")),"eye")}${stat("Video dicatat",state.metrics.length,"library")}${stat("Suka",num(sum("likes")),"check")}${stat("Komentar",num(sum("comments")),"script")}</div><section class="panel glass"><div class="panel-head"><h2>Tayangan per video</h2></div>${recent.length?`<div class="chart">${recent.map(m=>`<div title="${escapeHTML(m.title)}: ${num(m.views)}"><em>${Intl.NumberFormat("id-ID",{notation:"compact"}).format(m.views)}</em><i style="height:${Math.max(3,Number(m.views)/max*100)}%"></i><small>${escapeHTML(m.title)}</small></div>`).join("")}</div>`:'<p class="muted">Grafik muncul setelah ada hasil yang dicatat.</p>'}</section><div class="section-row"><h2>Riwayat</h2></div><div class="item-grid">${state.metrics.map(m=>`<article class="item-card glass"><h3>${escapeHTML(m.title)}</h3><p>${num(m.views)} tayangan, ${num(m.likes)} suka, ${num(m.comments)} komentar</p><div class="card-meta"><span>${escapeHTML(m.platform)}, ${dateLabel(m.createdAt)}</span>${iconButton("delete","metrics",m.id,"trash","Hapus")}</div></article>`).join("")}</div>`;
+}
+function renderSettings(){
+  const row=(title,desc,extra)=>`<div class="settings-row"><div><strong>${title}</strong><p>${desc}</p></div>${extra}</div>`;
+  return heading("Pengaturan","Akun, aplikasi, dan data.")+`<section class="panel glass">${row("Akun",escapeHTML(currentUser?.email||""),`<button type="button" class="button secondary" data-logout>Keluar</button>`)}${row("Aplikasi","Pasang di ponsel atau komputer.",isInstalled()?'<span class="pill done">Terpasang</span>':`<button type="button" class="button secondary" data-install>${icon("download")}Pasang</button>`)}${row("Ekspor data","Unduh salinan semua datamu.",'<button type="button" class="button secondary" id="exportData">Ekspor</button>')}${row("Bersihkan perangkat","Hapus salinan di perangkat ini. Data yang sudah tersinkron tetap ada di akun.",'<button type="button" class="button danger" id="clearData">Bersihkan</button>')}</section>`;
+}
+function render(){const pages={dashboard:renderDashboard,ideas:renderIdeas,scripts:renderScripts,planner:renderPlanner,library:renderLibrary,analytics:renderAnalytics,settings:renderSettings};content.innerHTML=pages[currentPage]();bindDynamic()}
+
+const modalNames={ideas:"Ide",scripts:"Naskah",events:"Jadwal",metrics:"Performa"};
+function openModal(type,item=null){
+  editing=item?{type,id:item.id}:null;form.reset();
+  const $=id=>document.getElementById(id),show=(id,on)=>{$(id).closest(".form-field, .metric-fields").hidden=!on};
+  $("modalEyebrow").textContent=modalNames[type];
+  $("modalTitle").textContent=item?`Edit ${modalNames[type].toLowerCase()}`:({ideas:"Ide baru",scripts:"Naskah baru",events:"Jadwal baru",metrics:"Catat hasil video"}[type]);
+  const isContent=type==="ideas"||type==="scripts";
+  show("itemCategory",isContent);show("itemNotes",isContent);show("itemDate",type==="events");$("metricFields").hidden=type!=="metrics";
+  $("itemDate").required=type==="events";$("itemDate").value=dateKey(new Date());
+  if(item){$("itemTitle").value=item.title||"";$("itemPlatform").value=item.platform||"TikTok";$("itemCategory").value=item.category||"";$("itemNotes").value=item.notes||""}
+  modal.dataset.type=type;modal.showModal();
+}
+const readQueue=()=>{try{return JSON.parse(localStorage.getItem(DELETE_QUEUE))||[]}catch{return []}};
+const writeQueue=q=>localStorage.setItem(DELETE_QUEUE,JSON.stringify(q));
+async function flushDeletes(userId){
+  for(const job of readQueue().filter(j=>j.userId===userId)){
+    const {error}=await supabaseClient.from(job.table).delete().eq("id",job.id).eq("user_id",userId);
+    if(error)throw error;
+    writeQueue(readQueue().filter(j=>j.id!==job.id));
+  }
+}
+// Penghapusan diantrekan dulu supaya tidak hilang saat offline.
+async function deleteCloudRecord(type,id){
+  if(!currentUser||!TABLES[type])return;
+  writeQueue([...readQueue(),{userId:currentUser.id,table:TABLES[type],id}]);
+  if(!cloudReady)return;
+  try{await flushDeletes(currentUser.id)}catch{toast("Terhapus di perangkat. Akan dihapus dari akun saat koneksi kembali.")}
+}
+function bindDynamic(){
+  const on=(selector,handler)=>content.querySelectorAll(selector).forEach(el=>el.addEventListener("click",()=>handler(el)));
+  on("[data-page]",b=>setPage(b.dataset.page));
+  on("[data-action]",b=>openModal({"new-idea":"ideas","new-event":"events","new-metric":"metrics"}[b.dataset.action]));
+  on("[data-logout]",logout);
+  bindItems(content);
+  const search=(prefix,source,match)=>{
+    const input=document.getElementById(prefix+"Search");if(!input)return;
+    const filter=document.getElementById(prefix+"Filter"),grid=document.getElementById(prefix+"Grid");
+    const run=()=>{const q=input.value.toLowerCase();grid.innerHTML=source().filter(x=>(!filter.value||match(x)===filter.value)&&`${x.title} ${x.notes||""} ${x.category||""}`.toLowerCase().includes(q)).map(x=>card(x,x.kind==="Naskah"?"scripts":"ideas")).join("")||empty("search","Tidak ditemukan","Coba kata kunci atau filter lain.");bindItems(grid)};
+    input.addEventListener("input",run);filter.addEventListener("change",run);
+  };
+  search("idea",()=>state.ideas,x=>x.status);
+  search("library",allContent,x=>x.kind);
+  const title=document.getElementById("scriptTitle"),body=document.getElementById("scriptBody");
+  if(title&&body){
+    body.addEventListener("input",()=>document.getElementById("wordCount").textContent=`${body.value.trim()?body.value.trim().split(/\s+/).length:0} kata`);
+    document.getElementById("saveScript").addEventListener("click",()=>{
+      if(!title.value.trim()){toast("Isi judul naskah dulu.");title.focus();return}
+      const now=new Date().toISOString();
+      state.scripts.unshift({id:crypto.randomUUID(),title:title.value.trim(),notes:body.value,platform:"Semua platform",category:"Naskah",status:"Dikerjakan",createdAt:now,updatedAt:now,kind:"script"});
+      saveState();render();toast("Naskah disimpan.");
+    });
+  }
+  document.getElementById("exportData")?.addEventListener("click",()=>{const url=URL.createObjectURL(new Blob([JSON.stringify(state,null,2)],{type:"application/json"})),a=document.createElement("a");a.href=url;a.download="clipflow-backup.json";a.click();URL.revokeObjectURL(url)});
+  document.getElementById("clearData")?.addEventListener("click",()=>{if(!confirm("Hapus salinan data ClipFlow di perangkat ini?"))return;state={ideas:[],scripts:[],events:[],metrics:[]};localStorage.removeItem(storageKey);render();toast("Perangkat dibersihkan.")});
+}
+function bindItems(root){
+  const on=(selector,handler)=>root.querySelectorAll(selector).forEach(el=>el.addEventListener("click",()=>handler(el)));
+  on("[data-edit]",b=>{const item=state[b.dataset.edit].find(x=>x.id===b.dataset.id);if(item)openModal(b.dataset.edit,item)});
+  on("[data-delete]",b=>{if(!confirm("Hapus item ini?"))return;state[b.dataset.delete]=state[b.dataset.delete].filter(x=>x.id!==b.dataset.id);saveState();deleteCloudRecord(b.dataset.delete,b.dataset.id);render();toast("Item dihapus.")});
+  on("[data-status]",b=>{const item=state[b.dataset.status].find(x=>x.id===b.dataset.id);if(!item)return;item.status=({Ide:"Dikerjakan",Dikerjakan:"Selesai",Selesai:"Ide"})[item.status||"Ide"];item.updatedAt=new Date().toISOString();saveState();render();toast(`Status: ${item.status}`)});
+}
+form.addEventListener("submit",e=>{
+  if(e.submitter?.value==="cancel")return;
+  e.preventDefault();
+  const value=id=>document.getElementById(id).value.trim();
+  const type=modal.dataset.type,title=value("itemTitle"),now=new Date().toISOString(),platform=value("itemPlatform");
+  if(!title){toast("Judul wajib diisi.");return}
+  if(type==="metrics"){
+    const [views,likes,comments]=["metricViews","metricLikes","metricComments"].map(id=>Number(value(id)));
+    if([views,likes,comments].some(n=>!Number.isSafeInteger(n)||n<0)){toast("Angka harus bulat, nol atau lebih.");return}
+    state.metrics.unshift({id:crypto.randomUUID(),title,platform,views,likes,comments,createdAt:now});
+  }else if(type==="events"){
+    state.events.push({id:crypto.randomUUID(),title,platform,date:value("itemDate"),createdAt:now});
+  }else{
+    const fields={title,platform,category:value("itemCategory"),notes:value("itemNotes"),updatedAt:now};
+    const item=editing&&state[type].find(x=>x.id===editing.id);
+    if(item)Object.assign(item,fields);
+    else state[type].unshift({id:crypto.randomUUID(),...fields,status:type==="ideas"?"Ide":"Dikerjakan",createdAt:now});
+  }
+  saveState();modal.close();render();toast("Disimpan.");
+});
+
+const authLabel=()=>authMode==="login"?"Masuk":"Buat akun";
+document.getElementById("authToggle").addEventListener("click",()=>{
+  authMode=authMode==="login"?"signup":"login";const login=authMode==="login";
+  document.getElementById("authTitle").textContent=login?"Selamat datang kembali":"Buat akun gratis";
+  document.getElementById("authDescription").textContent=login?"Masuk untuk melanjutkan kontenmu.":"Ide dan naskahmu tersimpan di akun.";
+  document.getElementById("authSubmit").textContent=authLabel();
+  document.getElementById("authToggle").textContent=login?"Belum punya akun? Daftar":"Sudah punya akun? Masuk";
+  const password=document.getElementById("authPassword");password.value="";password.autocomplete=login?"current-password":"new-password";
+  document.getElementById("authMessage").textContent="";
+});
+document.getElementById("togglePassword").addEventListener("click",e=>{
+  const toggle=e.currentTarget,input=document.getElementById("authPassword"),show=input.type==="password";
+  input.type=show?"text":"password";toggle.setAttribute("aria-pressed",String(show));toggle.setAttribute("aria-label",show?"Sembunyikan kata sandi":"Tampilkan kata sandi");toggle.innerHTML=icon(show?"eye-off":"eye");
+});
+document.getElementById("authForm").addEventListener("submit",async e=>{
+  e.preventDefault();
+  const email=document.getElementById("authEmail").value.trim(),password=document.getElementById("authPassword").value,submit=document.getElementById("authSubmit"),message=document.getElementById("authMessage");
+  const say=(text,kind)=>{message.textContent=text;message.className="auth-message "+kind};
+  submit.disabled=true;submit.textContent="Memproses...";
   try{
     const result=authMode==="login"?await supabaseClient.auth.signInWithPassword({email,password}):await supabaseClient.auth.signUp({email,password,options:{emailRedirectTo:"https://clipflow-affmstudio.vercel.app/"}});
     if(result.error)throw result.error;
-    if(authMode==="signup"&&!result.data.session){message.textContent="Akun dibuat. Periksa email untuk konfirmasi, lalu masuk.";message.className="auth-message success"}
-    else if(result.data.user){message.textContent="Berhasil. Menyiapkan workspace...";message.className="auth-message success";await activateUser(result.data.user)}
-  }catch(error){message.textContent=error.message||"Tidak dapat memproses akun.";message.className="auth-message error"}
-  finally{button.disabled=false;button.textContent=authMode==="login"?"Masuk":"Buat akun"}
+    if(authMode==="signup"&&!result.data.session)say("Akun dibuat. Cek email untuk konfirmasi, lalu masuk.","success");
+    else if(result.data.user){say("Berhasil. Menyiapkan workspace...","success");await activateUser(result.data.user)}
+  }catch(error){
+    const known={"Invalid login credentials":"Email atau kata sandi salah.","Email not confirmed":"Email belum dikonfirmasi. Cek kotak masukmu.","User already registered":"Email ini sudah terdaftar. Silakan masuk."};
+    say(known[error.message]||(navigator.onLine?error.message:"Kamu sedang offline. Sambungkan internet untuk masuk."),"error");
+  }finally{submit.disabled=false;submit.textContent=authLabel()}
 });
-document.getElementById("accountLogout").addEventListener("click",async()=>{const {error}=await supabaseClient.auth.signOut();if(error)toast(error.message);else showSignedOut()});
-document.querySelectorAll(".sidebar [data-page]").forEach(b=>b.addEventListener("click",()=>setPage(b.dataset.page)));document.getElementById("quickAdd").addEventListener("click",()=>openModal("ideas"));document.getElementById("menuToggle").addEventListener("click",()=>document.getElementById("sidebar").classList.toggle("open"));document.getElementById("networkStatus").textContent=navigator.onLine?"● Online":"● Offline";window.addEventListener("online",()=>{document.getElementById("networkStatus").textContent="● Online";if(cloudReady)syncStateToCloud()});window.addEventListener("offline",()=>document.getElementById("networkStatus").textContent="● Offline");if("serviceWorker"in navigator)window.addEventListener("load",()=>navigator.serviceWorker.register("/sw.js").catch(()=>{}));render();
+async function logout(){const {error}=await supabaseClient.auth.signOut();if(error)toast(error.message);else{closeMenu();showSignedOut()}}
+document.getElementById("accountLogout").addEventListener("click",logout);
+document.querySelectorAll(".sidebar [data-page],.tabbar [data-page]").forEach(b=>b.addEventListener("click",()=>setPage(b.dataset.page)));
+document.getElementById("quickAdd").addEventListener("click",()=>openModal("ideas"));
+document.getElementById("menuToggle").addEventListener("click",()=>document.getElementById("sidebar").classList.toggle("open"));
+document.getElementById("scrim").addEventListener("click",closeMenu);
+document.addEventListener("keydown",e=>{if(e.key==="Escape")closeMenu()});
+const networkStatus=()=>document.getElementById("networkStatus").textContent=navigator.onLine?"Online":"Offline";
+networkStatus();
+window.addEventListener("online",()=>{networkStatus();if(cloudReady)syncStateToCloud();else if(currentUser)activateUser(currentUser)});
+window.addEventListener("offline",networkStatus);
+render();
 initAuth();
