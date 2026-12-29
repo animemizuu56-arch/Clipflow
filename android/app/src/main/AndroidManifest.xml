@@ -5,6 +5,8 @@
     <application
         android:allowBackup="true"
         android:label="ClipFlow"
+        android:icon="@drawable/clipflow_logo"
+        android:roundIcon="@drawable/clipflow_logo"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.NoActionBar"
         android:usesCleartextTraffic="false">
