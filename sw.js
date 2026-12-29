@@ -1,5 +1,5 @@
 // Naikkan versi ini setiap kali daftar file berubah.
-const CACHE_NAME = "clipflow-v2";
+const CACHE_NAME = "clipflow-v3";
 const APP_SHELL = ["/", "/styles.css", "/app.js", "/pwa.js", "/supabase-client.js", "/vendor/supabase.js", "/fonts/jakarta.woff2", "/manifest.webmanifest", "/icons/icon.svg", "/icons/icon-192.png"];
 self.addEventListener("install", event => {
   event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(APP_SHELL)).then(() => self.skipWaiting()));
