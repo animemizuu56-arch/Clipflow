@@ -10,6 +10,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -68,6 +69,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -299,6 +301,12 @@ private fun MainDashboard(
                 .padding(horizontal = 16.dp, vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            Image(
+                painter = painterResource(id = R.drawable.clipflow_logo),
+                contentDescription = "Logo ClipFlow",
+                modifier = Modifier.size(38.dp)
+            )
+            Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Text("ClipFlow", color = p.text, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
                 Text("CREATOR WORKSPACE", color = p.muted, fontSize = 8.sp, letterSpacing = 1.8.sp)
@@ -622,11 +630,11 @@ private fun GlassCard(p: ClipPalette, modifier: Modifier = Modifier, padding: an
 @Composable
 private fun BrandMark(p: ClipPalette) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(38.dp).clip(RoundedCornerShape(12.dp))
-            .background(Brush.linearGradient(listOf(p.accent, p.cyan))),
-            contentAlignment = Alignment.Center) {
-            Icon(Icons.Rounded.ContentCut, null, tint = Color.White, modifier = Modifier.size(21.dp))
-        }
+        Image(
+            painter = painterResource(id = R.drawable.clipflow_logo),
+            contentDescription = "Logo ClipFlow",
+            modifier = Modifier.size(42.dp)
+        )
         Spacer(Modifier.width(10.dp))
         Column {
             Text("ClipFlow", color = p.text, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold)
