@@ -123,7 +123,7 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun ClipFlowApp() {
-    var signedIn by remember { mutableStateOf(false) }
+    var signedIn by remember { mutableStateOf(true) }
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var isSignUp by remember { mutableStateOf(false) }
@@ -555,10 +555,15 @@ private fun ProfilePage(p: ClipPalette, email: String, dark: Boolean, onTheme: (
             }
         }
         item {
-            Button(onClick = onSignOut, modifier = Modifier.fillMaxWidth().height(48.dp),
-                shape = RoundedCornerShape(999.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE15B72))) {
-                Icon(Icons.Rounded.Logout, null); Spacer(Modifier.width(8.dp)); Text("Keluar akun")
+            GlassCard(p, padding = 18.dp) {
+                Text("MODE TAMU", color = p.accent, fontSize = 10.sp,
+                    letterSpacing = 1.5.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(7.dp))
+                Text("Kamu bisa memakai ClipFlow tanpa membuat akun atau memasukkan data pribadi.",
+                    color = p.text, fontSize = 13.sp, lineHeight = 19.sp)
+                Spacer(Modifier.height(8.dp))
+                Text("Login dengan Google akan tersedia sebagai pilihan, bukan kewajiban.",
+                    color = p.muted, fontSize = 12.sp, lineHeight = 18.sp)
             }
         }
     }
