@@ -50,7 +50,7 @@ android {
 }
 
 dependencies {
-    // Keep Compose libraries compatible with AGP 8.13.2 and compileSdk 36.
+    // Keep Compose and Lifecycle aligned with AGP 8.13.2 and compileSdk 36.
     val composeBom = platform("androidx.compose:compose-bom:2025.12.00")
     implementation(composeBom)
     androidTestImplementation(composeBom)
@@ -64,10 +64,14 @@ dependencies {
     implementation("androidx.compose.animation:animation")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
+
+    // Explicitly pin Lifecycle Compose to avoid resolving 2.11.0 (requires SDK 37).
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.10.0")
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.10.0")
+
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
 
-    // Latest stable Supabase Kotlin SDK 3.9.0; v4 remains pre-release.
+    // Supabase Kotlin SDK 3.9.0.
     implementation(platform("io.github.jan-tennert.supabase:bom:3.9.0"))
     implementation("io.github.jan-tennert.supabase:auth-kt")
     implementation("io.github.jan-tennert.supabase:postgrest-kt")
