@@ -217,7 +217,7 @@ class MainActivity : ComponentActivity() {
                 output?.close()
                 output = null
                 pendingUri?.let { uri ->
-                    val values = ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }
+                    val values = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
                     context.contentResolver.update(uri, values, null, null)
                 }
                 pendingUri = null
