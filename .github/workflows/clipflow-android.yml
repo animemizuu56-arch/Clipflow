@@ -11,7 +11,66 @@ permissions:
   contents: read
 
 jobs:
+  prepare-signing-key:
+    runs-on: ubuntu-latest
+    outputs:
+      has_key: ${{ steps.check.outputs.has_key }}
+    steps:
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Check or create persistent signing key
+        id: check
+        env:
+          CLIPFLOW_KEYSTORE_BASE64: ${{ secrets.CLIPFLOW_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$CLIPFLOW_KEYSTORE_BASE64" ]; then
+            echo "has_key=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          STORE_PASSWORD="$(openssl rand -hex 32)"
+          KEY_PASSWORD="$(openssl rand -hex 32)"
+
+          keytool -genkeypair -v \
+            -keystore clipflow-release.jks \
+            -storetype JKS \
+            -alias clipflow \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -storepass "$STORE_PASSWORD" \
+            -keypass "$KEY_PASSWORD" \
+            -dname "CN=ClipFlow, OU=Android, O=AFFM, L=Indonesia, ST=NA, C=ID"
+
+          base64 -w 0 clipflow-release.jks > clipflow-release.b64
+          {
+            echo "CLIPFLOW_KEYSTORE_BASE64="
+            cat clipflow-release.b64
+            echo
+            echo "CLIPFLOW_STORE_PASSWORD=$STORE_PASSWORD"
+            echo "CLIPFLOW_KEY_ALIAS=clipflow"
+            echo "CLIPFLOW_KEY_PASSWORD=$KEY_PASSWORD"
+          } > clipflow-signing-secrets.txt
+
+          echo "has_key=false" >> "$GITHUB_OUTPUT"
+
+      - name: Upload one-time signing setup
+        if: steps.check.outputs.has_key == 'false'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ClipFlow-signing-setup
+          path: |
+            clipflow-release.jks
+            clipflow-release.b64
+            clipflow-signing-secrets.txt
+          if-no-files-found: error
+          retention-days: 7
+
   build:
+    needs: prepare-signing-key
+    if: needs.prepare-signing-key.outputs.has_key == 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -32,10 +91,6 @@ jobs:
         env:
           CLIPFLOW_KEYSTORE_BASE64: ${{ secrets.CLIPFLOW_KEYSTORE_BASE64 }}
         run: |
-          if [ -z "$CLIPFLOW_KEYSTORE_BASE64" ]; then
-            echo "::error::Add CLIPFLOW_KEYSTORE_BASE64 and the other CLIPFLOW signing secrets before building a release."
-            exit 1
-          fi
           echo "$CLIPFLOW_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/clipflow-release.jks"
           test -s "$RUNNER_TEMP/clipflow-release.jks"
 
