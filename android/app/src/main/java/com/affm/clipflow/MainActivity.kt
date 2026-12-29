@@ -180,9 +180,9 @@ class MainActivity : ComponentActivity() {
                     .replace(Regex("[^A-Za-z0-9._-]"), "_").take(100).ifBlank { "clipflow-download" }
                 val safeMime = if (mimeType in setOf("video/mp4", "application/json", "audio/mpeg")) mimeType else "application/octet-stream"
                 val values = ContentValues().apply {
-                    put(MediaStore.Downloads.DISPLAY_NAME, safeName)
-                    put(MediaStore.Downloads.MIME_TYPE, safeMime)
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) put(MediaStore.Downloads.IS_PENDING, 1)
+                    put(MediaStore.MediaColumns.DISPLAY_NAME, safeName)
+                    put(MediaStore.MediaColumns.MIME_TYPE, safeMime)
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) put(MediaStore.MediaColumns.IS_PENDING, 1)
                 }
                 val uri = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     context.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
