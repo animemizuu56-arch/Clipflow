@@ -23,6 +23,14 @@ class ClipFlowTest {
     @get:Rule
     val rule = createAndroidComposeRule<MainActivity>()
 
+    private fun shot(name: String) {
+        rule.waitForIdle()
+        Thread.sleep(700)
+        val dir = InstrumentationRegistry.getArguments().getString("additionalTestOutputDir") ?: return
+        val bitmap = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot() ?: return
+        File(dir, "$name.png").outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
     private fun tap(text: String) {
         rule.onAllNodesWithText(text).onLast().performClick()
         rule.waitForIdle()
@@ -32,14 +40,19 @@ class ClipFlowTest {
 
     @Test
     fun semuaHalamanTerbuka() {
+        shot("01-masuk")
         tap("Lanjut sebagai tamu")
+        shot("02-beranda")
         shows("Mau bikin video apa hari ini?")
         tap("Ide")
         shows("Catat dulu, kembangkan nanti.")
+        shot("03-ide")
         tap("Naskah")
         shows("Susun hook, isi, dan penutup.")
+        shot("04-naskah")
         tap("Jadwal")
         shows("Atur kapan videomu tayang.")
+        shot("05-jadwal")
         listOf(
             "Koleksi" to "Semua ide dan naskahmu.",
             "Auto Editor" to "Potong jeda dan ubah format otomatis, langsung di perangkatmu.",
@@ -49,12 +62,17 @@ class ClipFlowTest {
             tap("Lainnya")
             tap(menu)
             shows(text)
+            shot("06-" + menu.replace(" ", "-"))
         }
         rule.onNodeWithText("Atur gaya aplikasi").performClick()
-        rule.waitForIdle()
+        shot("07-gaya")
+        tap("Lainnya")
+        shot("08-lainnya")
+        tap("Profil")
         tap("Beranda")
         tap("Catat ide")
         shows("Ide baru")
+        shot("09-dialog")
         tap("Batal")
     }
 

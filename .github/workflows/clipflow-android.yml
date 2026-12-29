@@ -122,6 +122,8 @@ jobs:
   emulator-test:
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -144,3 +146,16 @@ jobs:
           profile: pixel_6
           working-directory: android
           script: gradle connectedDebugAndroidTest > test.log 2>&1 || { bash ../.github/report-test.sh; exit 1; }; bash ../.github/count-test.sh
+      - name: Simpan screenshot ke branch ci-screens
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir shots
+          find android/app/build/outputs -name '*.png' -path '*additional_output*' -exec cp {} shots/ \;
+          ls shots/*.png >/dev/null 2>&1 || exit 0
+          cd shots
+          git init -q -b ci-screens
+          git add .
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Screenshot $GITHUB_SHA"
+          git push -qf "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY" ci-screens
