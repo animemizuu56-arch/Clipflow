@@ -344,8 +344,7 @@ private fun HomeContent(onSelect: (String) -> Unit) {
             GlassCard {
                 Text("WORKSPACE", color = Cyan, fontSize = 10.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(10.dp))
-                Text("Semua ide hebat
-berawal dari sini.", color = White, fontSize = 27.sp, fontWeight = FontWeight.Bold, lineHeight = 33.sp)
+                Text("Semua ide hebat\\nberawal dari sini.", color = White, fontSize = 27.sp, fontWeight = FontWeight.Bold, lineHeight = 33.sp)
                 Spacer(Modifier.height(9.dp))
                 Text("Satu tempat untuk merencanakan, menulis, dan mengelola konten.", color = Muted, fontSize = 13.sp)
                 Spacer(Modifier.height(18.dp))
