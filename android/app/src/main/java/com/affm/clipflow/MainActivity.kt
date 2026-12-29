@@ -22,6 +22,8 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.imeNestedScroll
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -192,10 +194,11 @@ private fun AuthScreen(
     onToggle: () -> Unit, onSubmit: () -> Unit
 ) {
     LazyColumn(
-        modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp)
+        modifier = Modifier.fillMaxSize().imeNestedScroll().imePadding()
+            .padding(horizontal = 20.dp)
             .padding(WindowInsets.navigationBars.asPaddingValues()),
         contentPadding = PaddingValues(top = 42.dp, bottom = 32.dp),
-        verticalArrangement = Arrangement.Center
+        verticalArrangement = Arrangement.Top
     ) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
