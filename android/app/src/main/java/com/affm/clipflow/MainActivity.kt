@@ -38,13 +38,16 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.ContentCut
 import androidx.compose.material.icons.rounded.Dashboard
+import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Lightbulb
-import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Logout
+import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Movie
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.ShortText
-import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.TrendingUp
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -76,36 +79,35 @@ import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.providers.builtin.Email
 import kotlinx.coroutines.launch
 
-private val Ink = Color(0xFF090D18)
-private val Panel = Color(0xFF151D30)
-private val Muted = Color(0xFF9AA8C0)
-private val Cyan = Color(0xFF7BE7F4)
-private val Violet = Color(0xFF9B8CFF)
-private val White = Color(0xFFF5F7FF)
+private val Violet = Color(0xFF8B5CF6)
+private val Cyan = Color(0xFF38BDF8)
+
+private data class ClipPalette(
+    val bg: Color, val surface: Color, val text: Color, val muted: Color,
+    val line: Color, val fill: Color, val accent: Color, val cyan: Color
+)
+
+private fun palette(dark: Boolean) = if (dark) ClipPalette(
+    Color(0xFF080D19), Color(0xFF111A2E), Color(0xFFF8FAFC), Color(0xFF94A3B8),
+    Color.White.copy(alpha = .14f), Color.White.copy(alpha = .07f), Violet, Cyan
+) else ClipPalette(
+    Color(0xFFEEF1FA), Color(0xFFFFFFFF), Color(0xFF10152B), Color(0xFF64708F),
+    Color(0xFF18234A).copy(alpha = .12f), Color(0xFF18234A).copy(alpha = .045f),
+    Violet, Color(0xFF0284C7)
+)
 
 private val supabaseClient by lazy {
-    if (BuildConfig.SUPABASE_URL.isBlank() || BuildConfig.SUPABASE_PUBLISHABLE_KEY.isBlank()) {
-        null
-    } else {
-        createSupabaseClient(
-            supabaseUrl = BuildConfig.SUPABASE_URL,
-            supabaseKey = BuildConfig.SUPABASE_PUBLISHABLE_KEY
-        ) {
-            install(Auth)
-        }
-    }
+    if (BuildConfig.SUPABASE_URL.isBlank() || BuildConfig.SUPABASE_PUBLISHABLE_KEY.isBlank()) null
+    else createSupabaseClient(
+        supabaseUrl = BuildConfig.SUPABASE_URL,
+        supabaseKey = BuildConfig.SUPABASE_PUBLISHABLE_KEY
+    ) { install(Auth) }
 }
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.statusBarColor = android.graphics.Color.rgb(9, 13, 24)
-        window.navigationBarColor = android.graphics.Color.rgb(9, 13, 24)
-        setContent {
-            MaterialTheme {
-                ClipFlowApp()
-            }
-        }
+        setContent { MaterialTheme { ClipFlowApp() } }
     }
 }
 
@@ -117,358 +119,525 @@ private fun ClipFlowApp() {
     var isSignUp by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
+    var dark by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val p = palette(dark)
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(
-                Brush.linearGradient(
-                    listOf(Ink, Color(0xFF111A2D), Color(0xFF17152D), Ink)
-                )
-            )
-    ) {
-        GlowOrb(Modifier.align(Alignment.TopEnd).padding(top = 30.dp, end = 8.dp), Violet.copy(alpha = .18f))
-        GlowOrb(Modifier.align(Alignment.BottomStart).padding(bottom = 70.dp, start = 0.dp), Cyan.copy(alpha = .12f))
-
+    Box(Modifier.fillMaxSize().background(p.bg)) {
+        Box(Modifier.align(Alignment.TopStart).size(270.dp).background(
+            Brush.radialGradient(listOf(p.accent.copy(alpha = if (dark) .20f else .13f), Color.Transparent))
+        ))
+        Box(Modifier.align(Alignment.BottomEnd).size(260.dp).background(
+            Brush.radialGradient(listOf(p.cyan.copy(alpha = if (dark) .15f else .10f), Color.Transparent))
+        ))
         if (!signedIn) {
             AuthScreen(
-                email = email,
-                password = password,
-                isSignUp = isSignUp,
-                busy = busy,
-                message = message,
-                onEmail = { email = it },
-                onPassword = { password = it },
+                p, email, password, isSignUp, busy, message,
+                onEmail = { email = it }, onPassword = { password = it },
                 onToggle = { isSignUp = !isSignUp; message = null },
                 onSubmit = {
                     val client = supabaseClient
-                    if (client == null) {
-                        message = "Koneksi Supabase belum disetel. Tambahkan kredensial lokal untuk mengaktifkan login."
-                    } else if (email.isBlank() || password.length < 6) {
-                        message = "Masukkan email dan password minimal 6 karakter."
-                    } else {
-                        scope.launch {
-                            busy = true
-                            message = null
-                            try {
-                                if (isSignUp) {
-                                    client.auth.signUpWith(Email) {
-                                        this.email = email.trim()
-                                        this.password = password
-                                    }
-                                    message = "Pendaftaran dikirim. Periksa email untuk konfirmasi jika diminta."
-                                } else {
-                                    client.auth.signInWith(Email) {
-                                        this.email = email.trim()
-                                        this.password = password
-                                    }
-                                    signedIn = true
+                    if (client == null) message = "Koneksi Supabase belum disetel."
+                    else if (email.isBlank() || password.length < 8) message = "Masukkan email dan kata sandi minimal 8 karakter."
+                    else scope.launch {
+                        busy = true; message = null
+                        try {
+                            if (isSignUp) {
+                                client.auth.signUpWith(Email) {
+                                    this.email = email.trim()
+                                    this.password = password
                                 }
-                            } catch (error: Exception) {
-                                message = error.message ?: "Tidak dapat terhubung. Coba lagi."
-                            } finally {
-                                busy = false
+                                message = "Akun dibuat. Periksa email untuk konfirmasi, lalu masuk."
+                            } else {
+                                client.auth.signInWith(Email) {
+                                    this.email = email.trim()
+                                    this.password = password
+                                }
+                                signedIn = true
                             }
-                        }
+                        } catch (error: Exception) {
+                            message = when (error.message) {
+                                "Invalid login credentials" -> "Email atau kata sandi salah."
+                                "Email not confirmed" -> "Email belum dikonfirmasi. Periksa kotak masuk."
+                                else -> error.message ?: "Tidak dapat terhubung. Coba lagi."
+                            }
+                        } finally { busy = false }
                     }
                 }
             )
         } else {
-            MainDashboard(onSignOut = {
-                scope.launch {
-                    runCatching { supabaseClient?.auth?.signOut() }
-                    signedIn = false
-                    password = ""
+            MainDashboard(
+                p = p,
+                email = email,
+                dark = dark,
+                onTheme = { dark = !dark },
+                onSignOut = {
+                    scope.launch {
+                        runCatching { supabaseClient?.auth?.signOut() }
+                        signedIn = false
+                        password = ""
+                    }
                 }
-            })
+            )
         }
     }
 }
 
 @Composable
 private fun AuthScreen(
-    email: String,
-    password: String,
-    isSignUp: Boolean,
-    busy: Boolean,
-    message: String?,
-    onEmail: (String) -> Unit,
-    onPassword: (String) -> Unit,
-    onToggle: () -> Unit,
-    onSubmit: () -> Unit
+    p: ClipPalette, email: String, password: String, isSignUp: Boolean, busy: Boolean,
+    message: String?, onEmail: (String) -> Unit, onPassword: (String) -> Unit,
+    onToggle: () -> Unit, onSubmit: () -> Unit
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 24.dp)
-            .padding(WindowInsets.navigationBars.asPaddingValues())
-            .padding(top = 46.dp, bottom = 28.dp),
+    LazyColumn(
+        modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp)
+            .padding(WindowInsets.navigationBars.asPaddingValues()),
+        contentPadding = PaddingValues(top = 42.dp, bottom = 32.dp),
         verticalArrangement = Arrangement.Center
     ) {
-        BrandMark()
-        Spacer(Modifier.height(30.dp))
-        Text(if (isSignUp) "Buat akun ClipFlow" else "Selamat datang kembali", color = White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(8.dp))
-        Text("Ruang kerja kreator. Ide, naskah, dan video dalam satu alur.", color = Muted, fontSize = 14.sp)
-        Spacer(Modifier.height(26.dp))
-        GlassCard {
-            Text("EMAIL", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
-            Spacer(Modifier.height(8.dp))
-            OutlinedTextField(
-                value = email,
-                onValueChange = onEmail,
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-                placeholder = { Text("nama@email.com", color = Muted) },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
-                shape = RoundedCornerShape(16.dp)
-            )
-            Spacer(Modifier.height(16.dp))
-            Text("PASSWORD", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
-            Spacer(Modifier.height(8.dp))
-            OutlinedTextField(
-                value = password,
-                onValueChange = onPassword,
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-                placeholder = { Text("Minimal 6 karakter", color = Muted) },
-                visualTransformation = PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                shape = RoundedCornerShape(16.dp)
-            )
-            if (message != null) {
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                BrandMark(p)
+                Spacer(Modifier.weight(1f))
+                Text("CREATOR WORKSPACE", color = p.muted, fontSize = 9.sp, letterSpacing = 1.4.sp)
+            }
+            Spacer(Modifier.height(34.dp))
+            Text("Dari ide sampai tayang,\nsatu alur.", color = p.text, fontSize = 32.sp,
+                lineHeight = 38.sp, fontWeight = FontWeight.ExtraBold)
+            Spacer(Modifier.height(10.dp))
+            Text("Simpan ide, tulis naskah, atur jadwal, dan catat hasil video pendekmu.",
+                color = p.muted, fontSize = 14.sp, lineHeight = 21.sp)
+            Spacer(Modifier.height(24.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                AuthMiniCard(p, Icons.Rounded.Lightbulb, "Ide", "Tangkap sebelum lupa", Modifier.weight(1f), -5f)
+                AuthMiniCard(p, Icons.Rounded.Description, "Naskah", "Hook, isi, penutup", Modifier.weight(1f), 0f)
+                AuthMiniCard(p, Icons.Rounded.CalendarMonth, "Jadwal", "Tahu kapan tayang", Modifier.weight(1f), 5f)
+            }
+            Spacer(Modifier.height(24.dp))
+            GlassCard(p, padding = 22.dp) {
+                Text(if (isSignUp) "Buat akun gratis" else "Selamat datang kembali",
+                    color = p.text, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(5.dp))
+                Text(if (isSignUp) "Ide dan naskahmu tersimpan di akun." else "Masuk untuk melanjutkan kontenmu.",
+                    color = p.muted, fontSize = 13.sp)
+                Spacer(Modifier.height(18.dp))
+                FieldLabel(p, "EMAIL")
+                OutlinedTextField(
+                    value = email, onValueChange = onEmail, modifier = Modifier.fillMaxWidth(),
+                    singleLine = true, placeholder = { Text("nama@email.com") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                    shape = RoundedCornerShape(16.dp)
+                )
                 Spacer(Modifier.height(12.dp))
-                Text(message, color = Cyan, fontSize = 12.sp)
+                FieldLabel(p, "KATA SANDI")
+                OutlinedTextField(
+                    value = password, onValueChange = onPassword, modifier = Modifier.fillMaxWidth(),
+                    singleLine = true, placeholder = { Text("Minimal 8 karakter") },
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    shape = RoundedCornerShape(16.dp)
+                )
+                if (message != null) {
+                    Spacer(Modifier.height(10.dp))
+                    Text(message, color = p.accent, fontSize = 12.sp, lineHeight = 18.sp)
+                }
+                Spacer(Modifier.height(16.dp))
+                Button(
+                    onClick = onSubmit, enabled = !busy,
+                    modifier = Modifier.fillMaxWidth().height(50.dp),
+                    shape = RoundedCornerShape(999.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = p.accent)
+                ) {
+                    Text(if (busy) "Memproses..." else if (isSignUp) "Buat akun" else "Masuk", fontWeight = FontWeight.Bold)
+                }
+                TextButton(onClick = onToggle, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (isSignUp) "Sudah punya akun? Masuk" else "Belum punya akun? Daftar", color = p.accent)
+                }
             }
-            Spacer(Modifier.height(20.dp))
-            Button(
-                onClick = onSubmit,
-                enabled = !busy,
-                modifier = Modifier.fillMaxWidth().height(52.dp),
-                shape = RoundedCornerShape(16.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF7770E8))
-            ) {
-                Text(if (busy) "Memproses..." else if (isSignUp) "Buat akun" else "Masuk ke ClipFlow", fontWeight = FontWeight.SemiBold)
-            }
-            TextButton(onClick = onToggle, modifier = Modifier.fillMaxWidth()) {
-                Text(if (isSignUp) "Sudah punya akun? Masuk" else "Belum punya akun? Daftar", color = Cyan)
-            }
-        }
-        Spacer(Modifier.height(18.dp))
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center, modifier = Modifier.fillMaxWidth()) {
-            Icon(Icons.Rounded.Lock, null, tint = Muted, modifier = Modifier.size(13.dp))
-            Spacer(Modifier.width(6.dp))
-            Text("Akun dan data dilindungi oleh Supabase Auth + RLS", color = Muted, fontSize = 11.sp)
+            Spacer(Modifier.height(16.dp))
+            Text("ClipFlow  •  by AFFM Studio", color = p.muted, fontSize = 11.sp,
+                modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         }
     }
 }
 
 @Composable
-private fun MainDashboard(onSignOut: () -> Unit) {
-    var selected by remember { mutableStateOf("Beranda") }
-    val tabs = listOf(
-        NavItem("Beranda", Icons.Rounded.Dashboard),
-        NavItem("Ide", Icons.Rounded.Lightbulb),
-        NavItem("Naskah", Icons.Rounded.ShortText),
-        NavItem("Planner", Icons.Rounded.CalendarMonth),
-        NavItem("Library", Icons.Rounded.FolderOpen)
-    )
-
+private fun AuthMiniCard(p: ClipPalette, icon: ImageVector, title: String, subtitle: String, modifier: Modifier, tilt: Float) {
     Column(
-        modifier = Modifier.fillMaxSize().padding(WindowInsets.navigationBars.asPaddingValues())
+        modifier = modifier.height(118.dp).clip(RoundedCornerShape(20.dp))
+            .background(Brush.linearGradient(listOf(p.accent.copy(alpha = .16f), p.surface.copy(alpha = .94f))))
+            .border(1.dp, p.line, RoundedCornerShape(20.dp))
+            .padding(11.dp),
+        verticalArrangement = Arrangement.SpaceBetween
     ) {
+        Icon(icon, null, tint = p.accent, modifier = Modifier.size(21.dp))
+        Column {
+            Text(title, color = p.text, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            Text(subtitle, color = p.muted, fontSize = 9.sp, lineHeight = 12.sp)
+        }
+    }
+}
+
+@Composable
+private fun MainDashboard(
+    p: ClipPalette, email: String, dark: Boolean, onTheme: () -> Unit, onSignOut: () -> Unit
+) {
+    var selected by remember { mutableStateOf("Beranda") }
+    var showMore by remember { mutableStateOf(false) }
+    val tabs = listOf(
+        NavItem("Beranda", Icons.Rounded.Home),
+        NavItem("Ide", Icons.Rounded.Lightbulb),
+        NavItem("Naskah", Icons.Rounded.Description),
+        NavItem("Jadwal", Icons.Rounded.CalendarMonth)
+    )
+    Column(Modifier.fillMaxSize().padding(WindowInsets.navigationBars.asPaddingValues())) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 18.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 13.dp)
+                .clip(RoundedCornerShape(999.dp))
+                .background(p.surface.copy(alpha = if (dark) .78f else .90f))
+                .border(1.dp, p.line, RoundedCornerShape(999.dp))
+                .padding(horizontal = 16.dp, vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(Modifier.weight(1f)) {
-                Text("CLIPFLOW", color = White, fontWeight = FontWeight.Black, letterSpacing = 2.sp, fontSize = 19.sp)
-                Text("CREATOR WORKSPACE", color = Muted, fontSize = 9.sp, letterSpacing = 2.sp)
+                Text("ClipFlow", color = p.text, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
+                Text("CREATOR WORKSPACE", color = p.muted, fontSize = 8.sp, letterSpacing = 1.8.sp)
             }
+            Text("Tersinkron", color = p.cyan, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.width(12.dp))
             Box(
-                modifier = Modifier.clip(CircleShape).background(Color.White.copy(alpha = .08f))
-                    .border(1.dp, Color.White.copy(alpha = .15f), CircleShape).clickable { onSignOut() }.padding(11.dp)
-            ) {
-                Icon(Icons.Rounded.Settings, "Keluar / pengaturan", tint = White, modifier = Modifier.size(19.dp))
-            }
+                Modifier.size(36.dp).clip(CircleShape)
+                    .background(Brush.linearGradient(listOf(p.accent, p.cyan)))
+                    .clickable { selected = "Profil"; showMore = false },
+                contentAlignment = Alignment.Center
+            ) { Text(email.take(1).uppercase().ifBlank { "C" }, color = Color.White, fontWeight = FontWeight.Bold) }
         }
-
         AnimatedContent(
             targetState = selected,
             transitionSpec = { fadeIn() togetherWith fadeOut() },
-            label = "clipflow-tabs",
+            label = "clipflow-page",
             modifier = Modifier.weight(1f)
-        ) { tab ->
-            when (tab) {
-                "Beranda" -> HomeContent(onSelect = { selected = it })
-                "Ide" -> SimpleFeatureContent("Idea Studio", "Tangkap ide konten sebelum hilang.", Icons.Rounded.Lightbulb, listOf("Tulis ide baru", "Kelompokkan berdasarkan platform", "Pantau status ide"))
-                "Naskah" -> SimpleFeatureContent("Script Studio", "Susun naskah dan rapikan alur cerita.", Icons.Rounded.ShortText, listOf("Draft naskah", "Struktur hook dan isi", "Status pengerjaan"))
-                "Planner" -> SimpleFeatureContent("Content Planner", "Atur jadwal publikasi konten.", Icons.Rounded.CalendarMonth, listOf("Kalender konten", "Jadwal publikasi", "Daftar agenda"))
-                "Library" -> SimpleFeatureContent("Content Library", "Simpan aset dan hasil kerja kreatif.", Icons.Rounded.FolderOpen, listOf("Kumpulan proyek", "File dan aset", "Riwayat pekerjaan"))
-                else -> SimpleFeatureContent("Analytics", "Lihat perkembangan kontenmu.", Icons.Rounded.Analytics, listOf("Ringkasan performa", "Views dan likes", "Perbandingan platform"))
+        ) { page ->
+            when (page) {
+                "Beranda" -> DashboardContent(p, onSelect = { selected = it; showMore = false })
+                "Ide" -> FeaturePage(p, "Idea Studio", "Catat dulu, kembangkan nanti.", Icons.Rounded.Lightbulb,
+                    listOf("Catat ide konten", "Kelompokkan berdasarkan platform", "Pantau status ide"))
+                "Naskah" -> FeaturePage(p, "Script Studio", "Susun hook, isi, dan penutup.", Icons.Rounded.Description,
+                    listOf("Tulis naskah baru", "Susun hook dan isi", "Simpan draft naskah"))
+                "Jadwal" -> FeaturePage(p, "Content Planner", "Atur kapan videomu tayang.", Icons.Rounded.CalendarMonth,
+                    listOf("Kalender konten", "Jadwal publikasi", "Daftar agenda"))
+                "Koleksi" -> FeaturePage(p, "Content Library", "Semua ide dan naskahmu.", Icons.Rounded.FolderOpen,
+                    listOf("Ide tersimpan", "Naskah tersimpan", "Cari konten"))
+                "Auto Editor" -> FeaturePage(p, "Auto Video Editor", "Ruang kerja untuk mengolah video.", Icons.Rounded.Movie,
+                    listOf("Potong jeda", "Preset video", "Ekspor MP4"))
+                "Performa" -> FeaturePage(p, "Analytics", "Catat hasil dan pantau perkembangan.", Icons.Rounded.Analytics,
+                    listOf("Tayangan", "Suka dan komentar", "Riwayat performa"))
+                else -> ProfilePage(p, email, dark, onTheme, onSignOut)
             }
         }
-
+        if (showMore) {
+            GlassCard(p, Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp), 14.dp) {
+                Text("RUANG KERJA LAINNYA", color = p.muted, fontSize = 10.sp, letterSpacing = 1.4.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(8.dp))
+                listOf(
+                    Triple("Koleksi", Icons.Rounded.FolderOpen, "Semua konten tersimpan"),
+                    Triple("Auto Editor", Icons.Rounded.Movie, "Olah video pendek"),
+                    Triple("Performa", Icons.Rounded.Analytics, "Ringkasan hasil konten"),
+                    Triple("Profil", Icons.Rounded.Settings, "Akun dan tampilan")
+                ).forEach { item ->
+                    MenuRow(p, item.second, item.first, item.third) { selected = item.first; showMore = false }
+                }
+            }
+        }
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)
-                .clip(RoundedCornerShape(22.dp))
-                .background(Color.White.copy(alpha = .07f))
-                .border(1.dp, Color.White.copy(alpha = .12f), RoundedCornerShape(22.dp))
-                .padding(vertical = 8.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 13.dp, vertical = 8.dp)
+                .clip(RoundedCornerShape(32.dp))
+                .background(p.surface.copy(alpha = if (dark) .88f else .92f))
+                .border(1.dp, p.line, RoundedCornerShape(32.dp))
+                .padding(5.dp),
             horizontalArrangement = Arrangement.SpaceEvenly
         ) {
             tabs.forEach { item ->
-                Column(
-                    modifier = Modifier.weight(1f).clip(RoundedCornerShape(14.dp))
-                        .clickable { selected = item.title }.padding(vertical = 7.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Icon(item.icon, null, tint = if (selected == item.title) Cyan else Muted, modifier = Modifier.size(19.dp))
-                    Spacer(Modifier.height(3.dp))
-                    Text(item.title, color = if (selected == item.title) White else Muted, fontSize = 9.sp, fontWeight = if (selected == item.title) FontWeight.Bold else FontWeight.Normal)
+                DockItem(p, item, selected == item.title, Modifier.weight(1f)) {
+                    selected = item.title; showMore = false
                 }
+            }
+            DockItem(p, NavItem("Lainnya", Icons.Rounded.MoreHoriz), showMore, Modifier.weight(1f)) {
+                showMore = !showMore
             }
         }
     }
 }
 
 @Composable
-private fun HomeContent(onSelect: (String) -> Unit) {
+private fun DashboardContent(p: ClipPalette, onSelect: (String) -> Unit) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 22.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        item {
-            GlassCard {
-                Text("WORKSPACE", color = Cyan, fontSize = 10.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.height(10.dp))
-                Text("Semua ide hebat\\nberawal dari sini.", color = White, fontSize = 27.sp, fontWeight = FontWeight.Bold, lineHeight = 33.sp)
-                Spacer(Modifier.height(9.dp))
-                Text("Satu tempat untuk merencanakan, menulis, dan mengelola konten.", color = Muted, fontSize = 13.sp)
-                Spacer(Modifier.height(18.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.AutoAwesome, null, tint = Cyan, modifier = Modifier.size(17.dp))
-                    Spacer(Modifier.width(7.dp))
-                    Text("AFFM CREATOR TOOLS", color = White, fontSize = 10.sp, letterSpacing = 1.2.sp, fontWeight = FontWeight.SemiBold)
-                }
-            }
-        }
-        item {
-            Text("RUANG KERJA", color = Muted, fontSize = 10.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(10.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                FeatureRow("Idea Studio", "Catat dan kembangkan ide", Icons.Rounded.Lightbulb) { onSelect("Ide") }
-                FeatureRow("Script Studio", "Tulis naskah konten", Icons.Rounded.ShortText) { onSelect("Naskah") }
-                FeatureRow("Content Planner", "Atur jadwal konten", Icons.Rounded.CalendarMonth) { onSelect("Planner") }
-                FeatureRow("Content Library", "Kelola proyek dan aset", Icons.Rounded.FolderOpen) { onSelect("Library") }
-                FeatureRow("Analytics", "Pantau performa konten", Icons.Rounded.Analytics) { onSelect("Analytics") }
-            }
-        }
-        item {
-            GlassCard {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.Movie, null, tint = Violet, modifier = Modifier.size(22.dp))
-                    Spacer(Modifier.width(10.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text("Video Workspace", color = White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                        Text("Ruang proyek video ClipFlow", color = Muted, fontSize = 11.sp)
-                    }
-                    Icon(Icons.Rounded.ChevronRight, null, tint = Muted)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun SimpleFeatureContent(title: String, subtitle: String, icon: ImageVector, items: List<String>) {
-    Column(
-        modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 8.dp),
+        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 13.dp, bottom = 22.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        GlassCard {
-            Icon(icon, null, tint = Cyan, modifier = Modifier.size(27.dp))
-            Spacer(Modifier.height(12.dp))
-            Text(title, color = White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
-            Text(subtitle, color = Muted, fontSize = 13.sp)
-        }
-        items.forEach { label ->
-            GlassCard {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.CheckCircle, null, tint = Cyan, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(10.dp))
-                    Text(label, color = White, fontSize = 13.sp)
-                    Spacer(Modifier.weight(1f))
-                    Icon(Icons.Rounded.ChevronRight, null, tint = Muted, modifier = Modifier.size(18.dp))
+        item {
+            GlassCard(p, padding = 22.dp) {
+                Text("WORKSPACE", color = p.accent, fontSize = 10.sp, letterSpacing = 1.8.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(12.dp))
+                Text("Mau bikin video apa hari ini?", color = p.text, fontSize = 25.sp,
+                    lineHeight = 31.sp, fontWeight = FontWeight.ExtraBold)
+                Spacer(Modifier.height(8.dp))
+                Text("Satu tempat untuk merencanakan, menulis, dan mengelola konten.",
+                    color = p.muted, fontSize = 13.sp, lineHeight = 19.sp)
+                Spacer(Modifier.height(17.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                    Button(onClick = { onSelect("Ide") }, shape = RoundedCornerShape(999.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = p.accent)) {
+                        Icon(Icons.Rounded.Add, null, modifier = Modifier.size(17.dp))
+                        Spacer(Modifier.width(5.dp)); Text("Catat ide")
+                    }
+                    Button(onClick = { onSelect("Naskah") }, shape = RoundedCornerShape(999.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = p.fill, contentColor = p.text)) {
+                        Text("Tulis naskah")
+                    }
                 }
             }
         }
-        GlassCard {
+        item {
+            Text("RINGKASAN", color = p.muted, fontSize = 10.sp, letterSpacing = 1.6.sp, fontWeight = FontWeight.Bold)
+            Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                StatCard(p, "0", "Ide", Icons.Rounded.Lightbulb, Modifier.weight(1f))
+                StatCard(p, "0", "Naskah", Icons.Rounded.Description, Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(9.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                StatCard(p, "0", "Terjadwal", Icons.Rounded.CalendarMonth, Modifier.weight(1f))
+                StatCard(p, "0", "Selesai", Icons.Rounded.CheckCircle, Modifier.weight(1f))
+            }
+        }
+        item {
+            GlassCard(p, padding = 18.dp) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Terakhir dikerjakan", color = p.text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                        Text("Ide dan naskah terbaru akan muncul di sini.", color = p.muted, fontSize = 12.sp)
+                    }
+                    Text("Lihat semua", color = p.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                }
+                Spacer(Modifier.height(16.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.AutoAwesome, null, tint = p.accent, modifier = Modifier.size(19.dp))
+                    Spacer(Modifier.width(10.dp))
+                    Text("Workspace kamu masih kosong.", color = p.muted, fontSize = 12.sp)
+                }
+            }
+        }
+        item {
+            Text("RUANG KERJA", color = p.muted, fontSize = 10.sp, letterSpacing = 1.6.sp, fontWeight = FontWeight.Bold)
+            FeatureRow(p, "Idea Studio", "Catat dan kembangkan ide", Icons.Rounded.Lightbulb) { onSelect("Ide") }
+            Spacer(Modifier.height(9.dp))
+            FeatureRow(p, "Script Studio", "Tulis naskah konten", Icons.Rounded.Description) { onSelect("Naskah") }
+            Spacer(Modifier.height(9.dp))
+            FeatureRow(p, "Content Planner", "Atur jadwal konten", Icons.Rounded.CalendarMonth) { onSelect("Jadwal") }
+            Spacer(Modifier.height(9.dp))
+            FeatureRow(p, "Content Library", "Kelola proyek dan aset", Icons.Rounded.FolderOpen) { onSelect("Koleksi") }
+            Spacer(Modifier.height(9.dp))
+            FeatureRow(p, "Analytics", "Pantau performa konten", Icons.Rounded.Analytics) { onSelect("Performa") }
+        }
+    }
+}
+
+@Composable
+private fun FeaturePage(p: ClipPalette, title: String, subtitle: String, icon: ImageVector, rows: List<String>) {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(18.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            GlassCard(p, padding = 22.dp) {
+                Box(Modifier.size(48.dp).clip(RoundedCornerShape(16.dp))
+                    .background(p.accent.copy(alpha = .13f)), contentAlignment = Alignment.Center) {
+                    Icon(icon, null, tint = p.accent, modifier = Modifier.size(25.dp))
+                }
+                Spacer(Modifier.height(14.dp))
+                Text(title, color = p.text, fontSize = 25.sp, fontWeight = FontWeight.ExtraBold)
+                Spacer(Modifier.height(5.dp))
+                Text(subtitle, color = p.muted, fontSize = 13.sp)
+            }
+        }
+        item {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Rounded.Add, null, tint = Cyan)
+                Icon(Icons.Rounded.Search, null, tint = p.muted, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
-                Text("Area ini disiapkan untuk fitur native berikutnya.", color = Muted, fontSize = 12.sp)
+                Text("RUANG KERJA", color = p.muted, fontSize = 10.sp, letterSpacing = 1.5.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+        items(rows.size) { index ->
+            GlassCard(p, padding = 17.dp) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.CheckCircle, null, tint = p.cyan, modifier = Modifier.size(19.dp))
+                    Spacer(Modifier.width(11.dp))
+                    Text(rows[index], color = p.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.weight(1f))
+                    Icon(Icons.Rounded.ChevronRight, null, tint = p.muted, modifier = Modifier.size(18.dp))
+                }
+            }
+        }
+        item {
+            GlassCard(p, padding = 16.dp) {
+                Text("Tampilan native mengikuti workspace ClipFlow web. Fitur halaman ini akan disambungkan bertahap.",
+                    color = p.muted, fontSize = 12.sp, lineHeight = 18.sp)
             }
         }
     }
 }
 
 @Composable
-private fun FeatureRow(title: String, detail: String, icon: ImageVector, onClick: () -> Unit) {
-    GlassCard(modifier = Modifier.clickable(onClick = onClick)) {
+private fun ProfilePage(p: ClipPalette, email: String, dark: Boolean, onTheme: () -> Unit, onSignOut: () -> Unit) {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(18.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            GlassCard(p, padding = 20.dp) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(62.dp).clip(CircleShape)
+                        .background(Brush.linearGradient(listOf(p.accent, p.cyan))),
+                        contentAlignment = Alignment.Center) {
+                        Text(email.take(1).uppercase().ifBlank { "C" }, color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Spacer(Modifier.width(14.dp))
+                    Column {
+                        Text("Profil kreator", color = p.text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                        Text(email, color = p.muted, fontSize = 12.sp)
+                    }
+                }
+            }
+        }
+        item {
+            GlassCard(p, padding = 18.dp) {
+                Text("TAMPILAN", color = p.muted, fontSize = 10.sp, letterSpacing = 1.5.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(12.dp))
+                Text(if (dark) "Mode gelap" else "Mode terang", color = p.text, fontWeight = FontWeight.SemiBold)
+                Text("Ubah suasana workspace ClipFlow.", color = p.muted, fontSize = 12.sp)
+                Spacer(Modifier.height(12.dp))
+                Button(onClick = onTheme, shape = RoundedCornerShape(999.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = p.accent)) {
+                    Text(if (dark) "Gunakan mode terang" else "Gunakan mode gelap")
+                }
+            }
+        }
+        item {
+            GlassCard(p, padding = 18.dp) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.TrendingUp, null, tint = p.cyan)
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("ClipFlow by AFFM Studio", color = p.text, fontWeight = FontWeight.Bold)
+                        Text("Creator workspace", color = p.muted, fontSize = 12.sp)
+                    }
+                }
+            }
+        }
+        item {
+            Button(onClick = onSignOut, modifier = Modifier.fillMaxWidth().height(48.dp),
+                shape = RoundedCornerShape(999.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE15B72))) {
+                Icon(Icons.Rounded.Logout, null); Spacer(Modifier.width(8.dp)); Text("Keluar akun")
+            }
+        }
+    }
+}
+
+@Composable
+private fun FeatureRow(p: ClipPalette, title: String, detail: String, icon: ImageVector, onClick: () -> Unit) {
+    GlassCard(p, modifier = Modifier.clickable(onClick = onClick), padding = 14.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                modifier = Modifier.size(42.dp).clip(RoundedCornerShape(14.dp))
-                    .background(Brush.linearGradient(listOf(Cyan.copy(alpha = .18f), Violet.copy(alpha = .18f)))),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(icon, null, tint = Cyan, modifier = Modifier.size(20.dp))
+            Box(Modifier.size(43.dp).clip(RoundedCornerShape(15.dp))
+                .background(Brush.linearGradient(listOf(p.accent.copy(alpha = .18f), p.cyan.copy(alpha = .12f)))),
+                contentAlignment = Alignment.Center) {
+                Icon(icon, null, tint = p.accent, modifier = Modifier.size(21.dp))
             }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text(title, color = White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                Text(detail, color = Muted, fontSize = 11.sp)
+                Text(title, color = p.text, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                Text(detail, color = p.muted, fontSize = 11.sp)
             }
-            Icon(Icons.Rounded.ChevronRight, null, tint = Muted)
+            Icon(Icons.Rounded.ChevronRight, null, tint = p.muted)
         }
     }
 }
 
 @Composable
-private fun BrandMark() {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(
-            modifier = Modifier.size(48.dp).clip(RoundedCornerShape(16.dp))
-                .background(Brush.linearGradient(listOf(Cyan, Violet))),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(Icons.Rounded.ContentCut, null, tint = Ink, modifier = Modifier.size(25.dp))
-        }
+private fun StatCard(p: ClipPalette, value: String, label: String, icon: ImageVector, modifier: Modifier) {
+    Column(modifier.clip(RoundedCornerShape(21.dp))
+        .background(p.surface.copy(alpha = .82f)).border(1.dp, p.line, RoundedCornerShape(21.dp))
+        .padding(15.dp)) {
+        Icon(icon, null, tint = p.accent, modifier = Modifier.size(21.dp))
+        Spacer(Modifier.height(11.dp))
+        Text(value, color = p.text, fontSize = 25.sp, fontWeight = FontWeight.ExtraBold)
+        Text(label, color = p.muted, fontSize = 12.sp)
+    }
+}
+
+@Composable
+private fun MenuRow(p: ClipPalette, icon: ImageVector, title: String, detail: String, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick).padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, null, tint = p.accent, modifier = Modifier.size(20.dp))
         Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, color = p.text, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            Text(detail, color = p.muted, fontSize = 11.sp)
+        }
+        Icon(Icons.Rounded.ChevronRight, null, tint = p.muted, modifier = Modifier.size(17.dp))
+    }
+}
+
+@Composable
+private fun DockItem(p: ClipPalette, item: NavItem, active: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    Column(
+        modifier = modifier.clip(RoundedCornerShape(26.dp)).clickable(onClick = onClick).padding(vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Icon(item.icon, null, tint = if (active) p.accent else p.muted, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.height(3.dp))
+        Text(item.title, color = if (active) p.text else p.muted, fontSize = 9.sp,
+            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium)
+    }
+}
+
+@Composable
+private fun GlassCard(p: ClipPalette, modifier: Modifier = Modifier, padding: androidx.compose.ui.unit.Dp = 18.dp,
+                      content: @Composable () -> Unit) {
+    Column(
+        modifier = modifier.fillMaxWidth().clip(RoundedCornerShape(25.dp))
+            .background(Brush.linearGradient(listOf(
+                p.surface.copy(alpha = .94f), p.surface.copy(alpha = .74f)
+            )))
+            .border(1.dp, p.line, RoundedCornerShape(25.dp))
+            .padding(padding)
+    ) { content() }
+}
+
+@Composable
+private fun BrandMark(p: ClipPalette) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(38.dp).clip(RoundedCornerShape(12.dp))
+            .background(Brush.linearGradient(listOf(p.accent, p.cyan))),
+            contentAlignment = Alignment.Center) {
+            Icon(Icons.Rounded.ContentCut, null, tint = Color.White, modifier = Modifier.size(21.dp))
+        }
+        Spacer(Modifier.width(10.dp))
         Column {
-            Text("CLIPFLOW", color = White, fontWeight = FontWeight.Black, fontSize = 22.sp, letterSpacing = 2.sp)
-            Text("BY AFFM STUDIO", color = Muted, fontSize = 9.sp, letterSpacing = 2.sp)
+            Text("ClipFlow", color = p.text, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold)
+            Text("BY AFFM STUDIO", color = p.muted, fontSize = 8.sp, letterSpacing = 1.7.sp)
         }
     }
 }
 
 @Composable
-private fun GlassCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    Column(
-        modifier = modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
-            .background(Brush.linearGradient(listOf(Color.White.copy(alpha = .105f), Color.White.copy(alpha = .035f))))
-            .border(1.dp, Color.White.copy(alpha = .13f), RoundedCornerShape(24.dp))
-            .padding(18.dp)
-    ) {
-        content()
-    }
-}
-
-@Composable
-private fun GlowOrb(modifier: Modifier, color: Color) {
-    Box(modifier = modifier.size(170.dp).clip(CircleShape).background(color))
+private fun FieldLabel(p: ClipPalette, text: String) {
+    Text(text, color = p.muted, fontSize = 10.sp, letterSpacing = 1.3.sp, fontWeight = FontWeight.Bold)
 }
 
 private data class NavItem(val title: String, val icon: ImageVector)
