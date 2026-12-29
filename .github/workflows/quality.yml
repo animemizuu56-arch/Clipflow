@@ -17,6 +17,6 @@ jobs:
         with:
           node-version: 22
       - name: Check JavaScript syntax
-        run: node --check app.js && node --check pwa.js && node --check sw.js && node --check theme.js && node --check profile.js
+        run: node --check app.js && node --check pwa.js && node --check sw.js && node --check theme.js && node --check profile.js && node --check liquid.js
       - name: Validate web app manifest
         run: node -e "JSON.parse(require('fs').readFileSync('manifest.webmanifest', 'utf8'))"

@@ -21,6 +21,7 @@ function styleBox(){
   const seg=(setting,options)=>`<div class="seg" data-setting="${setting}">${options.map(([v,l])=>`<button type="button" value="${v}">${l}</button>`).join("")}</div>`;
   const slider=(key,label,min,max)=>`<label class="slider">${label}<output></output><input type="range" data-range="${key}" min="${min}" max="${max}"></label>`;
   return `<details class="style-box glass"><summary>Atur gaya web</summary><div class="style-body">
+  <div class="playground"><i></i><i></i><i></i><strong>ClipFlow</strong><div class="lens" tabindex="0" role="button" aria-label="Geser kaca, bisa juga dengan tombol panah">Geser aku</div></div>
   <div><h2>Kaca</h2>${seg("preset",[["subtle","Halus"],["balanced","Seimbang"],["strong","Kuat"]])}${slider("blur","Blur",0,40)}${slider("alpha","Ketebalan kaca",2,22)}${slider("shine","Kilau",0,100)}${slider("radius","Kelengkungan",8,36)}</div>
   <div><h2>Warna</h2><div class="swatches">${SWATCHES.map(c=>`<button type="button" value="${c}" style="--sw:${c}" aria-label="Warna ${c}"></button>`).join("")}</div><div class="hexrow"><input type="color" id="picker" aria-label="Pemilih warna"><input id="hex" maxlength="7" spellcheck="false" aria-label="Kode HEX"></div></div>
   <div><h2>Tema dan latar</h2><p>Tema</p>${seg("theme",[["dark","Gelap"],["light","Terang"],["system","Sistem"]])}<p>Latar</p>${seg("bg",[["aurora","Aurora"],["grid","Grid"],["solid","Polos"]])}<p>Animasi</p>${seg("motion",[["full","Penuh"],["reduced","Minimal"]])}<p>Label menu bawah</p>${seg("labels",[["show","Tampil"],["hide","Sembunyi"]])}</div>
@@ -54,6 +55,7 @@ function bindProfile(){
   document.getElementById("hex").addEventListener("input",e=>{if(/^#[0-9a-f]{6}$/i.test(e.target.value))set("accent",e.target.value.toLowerCase())});
   document.getElementById("resetStyle").addEventListener("click",()=>{Theme.reset();syncStyleControls()});
   syncStyleControls();
+  Liquid.playground(box.querySelector(".playground"));
   document.getElementById("pname").addEventListener("input",e=>{writeProfile({...readProfile(),name:e.target.value});paintProfile()});
   document.getElementById("photoClear")?.addEventListener("click",()=>{writeProfile({...readProfile(),avatar:""});render()});
   document.getElementById("photo").addEventListener("change",e=>{

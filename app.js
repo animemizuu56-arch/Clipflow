@@ -100,15 +100,15 @@ function dateLabel(value){const d=/^\d{4}-\d{2}-\d{2}$/.test(value)?new Date(val
 const num=value=>Number(value||0).toLocaleString("id-ID");
 const allContent=()=>[...state.ideas.map(x=>({...x,kind:"Ide"})),...state.scripts.map(x=>({...x,kind:"Naskah"}))];
 
-function setPage(page){
+function setPage(page,fromHistory=false){
+  if(!fromHistory&&page!==currentPage)history.pushState({page},"");
   currentPage=page;
   document.querySelectorAll("[data-page].nav-item,[data-page].tab").forEach(b=>{const on=b.dataset.page===page;b.classList.toggle("active",on);on?b.setAttribute("aria-current","page"):b.removeAttribute("aria-current")});
   document.getElementById("pageCrumb").textContent=titles[page];
-  const slot=["dashboard","ideas","scripts","planner"].indexOf(page);
-  document.getElementById("tabbar").style.setProperty("--i",slot<0?4:slot);
-  closeMenu();render();window.scrollTo(0,0);
+  closeMenu();render();window.scrollTo(0,0);Liquid.sync();
+  content.classList.remove("enter");void content.offsetWidth;content.classList.add("enter");
 }
-function closeMenu(){document.getElementById("sidebar").classList.remove("open")}
+function closeMenu(){document.getElementById("sidebar").classList.remove("open");document.getElementById("menuToggle").setAttribute("aria-expanded","false");if(typeof Liquid!=="undefined")Liquid.sync()}
 const button=(action,label)=>`<button type="button" class="button primary" data-action="${action}">${icon("plus")}${label}</button>`;
 const heading=(title,description,extra="")=>`<div class="page-heading"><div><h1>${title}</h1><p>${description}</p></div>${extra}</div>`;
 const stat=(label,value,name)=>`<div class="stat glass">${icon(name)}<strong>${value}</strong><span>${label}</span></div>`;
@@ -271,7 +271,10 @@ async function logout(){const {error}=await supabaseClient.auth.signOut();if(err
 document.getElementById("accountLogout").addEventListener("click",logout);
 document.querySelectorAll(".sidebar [data-page],.tabbar [data-page]").forEach(b=>b.addEventListener("click",()=>setPage(b.dataset.page)));
 document.getElementById("quickAdd").addEventListener("click",()=>openModal("ideas"));
-document.getElementById("menuToggle").addEventListener("click",()=>document.getElementById("sidebar").classList.toggle("open"));
+document.getElementById("menuToggle").addEventListener("click",e=>{e.currentTarget.setAttribute("aria-expanded",String(document.getElementById("sidebar").classList.toggle("open")));Liquid.sync()});
+// Tombol kembali di Android berpindah halaman, bukan menutup aplikasi.
+history.replaceState({page:currentPage},"");
+window.addEventListener("popstate",e=>{if(e.state?.page&&currentUser)setPage(e.state.page,true)});
 document.getElementById("scrim").addEventListener("click",closeMenu);
 document.addEventListener("keydown",e=>{if(e.key==="Escape")closeMenu()});
 const networkStatus=()=>document.getElementById("networkStatus").textContent=navigator.onLine?"Online":"Offline";
