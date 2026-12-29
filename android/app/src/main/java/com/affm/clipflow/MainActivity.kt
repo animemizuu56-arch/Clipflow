@@ -24,12 +24,9 @@ import java.io.OutputStream
 
 class MainActivity : ComponentActivity() {
     companion object {
-        private const val START_URL = "https://clipflow-affmstudio.vercel.app/"
+        private const val START_URL = "https://clipflow-roan-five.vercel.app/"
         private val ALLOWED_HOSTS = setOf(
-            "clipflow-affmstudio.vercel.app",
-            "clipflow-roan-five.vercel.app",
-            "clipflow-git-main-affmstudio.vercel.app",
-            "clipflow-3dvzof9wx-affmstudio.vercel.app"
+            "clipflow-roan-five.vercel.app"
         )
     }
 
