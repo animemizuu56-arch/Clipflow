@@ -1,0 +1,104 @@
+package com.affm.clipflow
+
+import android.media.MediaMetadataRetriever
+import android.net.Uri
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import java.io.File
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class ClipFlowTest {
+    @get:Rule
+    val rule = createAndroidComposeRule<MainActivity>()
+
+    private fun tap(text: String) {
+        rule.onAllNodesWithText(text).onLast().performClick()
+        rule.waitForIdle()
+    }
+
+    private fun shows(text: String) = assertTrue("Tidak tampil: $text", rule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty())
+
+    @Test
+    fun semuaHalamanTerbuka() {
+        tap("Lanjut sebagai tamu")
+        shows("Mau bikin video apa hari ini?")
+        tap("Ide")
+        shows("Catat dulu, kembangkan nanti.")
+        tap("Naskah")
+        shows("Susun hook, isi, dan penutup.")
+        tap("Jadwal")
+        shows("Atur kapan videomu tayang.")
+        listOf(
+            "Koleksi" to "Semua ide dan naskahmu.",
+            "Auto Editor" to "Potong jeda dan ubah format otomatis, langsung di perangkatmu.",
+            "Performa" to "Catat hasil videomu untuk melihat mana yang berhasil.",
+            "Profil" to "Ketuk foto untuk menggantinya",
+        ).forEach { (menu, text) ->
+            tap("Lainnya")
+            tap(menu)
+            shows(text)
+        }
+        rule.onNodeWithText("Atur gaya aplikasi").performClick()
+        rule.waitForIdle()
+        tap("Beranda")
+        tap("Catat ide")
+        shows("Ide baru")
+        tap("Batal")
+    }
+
+    private fun asset(name: String): File {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val out = File(instrumentation.targetContext.cacheDir, name)
+        instrumentation.context.assets.open(name).use { input -> out.outputStream().use { input.copyTo(it) } }
+        return out
+    }
+
+    private fun edit(settings: Settings, music: File?): Pair<Output, List<String>> = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val out = File(context.cacheDir, "hasil-${settings.preset}.mp4")
+        val result = EditorEngine.process(context, Uri.fromFile(asset("jeda.mp4")), music?.let { Uri.fromFile(it) }, settings, out) { _, _, _ -> }
+        val r = MediaMetadataRetriever()
+        r.setDataSource(out.absolutePath)
+        val info = listOf(
+            MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH, MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT,
+            MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION, MediaMetadataRetriever.METADATA_KEY_DURATION,
+            MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO,
+        ).map { r.extractMetadata(it).orEmpty() }
+        r.release()
+        result to info
+    }
+
+    private fun check(result: Output, info: List<String>) {
+        val (w, h, rotation) = info
+        val shape = if (rotation == "90" || rotation == "270") "${h}x$w" else "${w}x$h"
+        assertEquals("480x854", shape)
+        assertEquals("Jumlah klip", 2, result.segments)
+        val seconds = info[3].toLong() / 1000.0
+        assertTrue("Durasi hasil $seconds", seconds in 3.8..5.2)
+        assertEquals("yes", info[4])
+    }
+
+    @Test
+    fun editorPotongJedaDanUbahRasio() {
+        val (result, info) = edit(Settings(preset = "vlog", resolution = 480), null)
+        check(result, info)
+    }
+
+    @Test
+    fun editorFadeDanMusik() {
+        val (result, info) = edit(Settings(preset = "cinematic", resolution = 480), asset("musik.m4a"))
+        check(result, info)
+    }
+}
