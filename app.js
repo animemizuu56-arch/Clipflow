@@ -72,13 +72,27 @@ async function loadCloudState(user){
 }
 async function activateUser(user){
   if(!user||activeUserId===user.id)return;
+  const guestSnapshot=isGuest()?JSON.parse(JSON.stringify(state)):null;
+  if(typeof VideoEditor!=="undefined")VideoEditor.reset();
   activeUserId=user.id;currentUser=user;cloudReady=false;
   storageKey=STORAGE_KEY+"."+user.id;state=loadState();
   document.getElementById("authScreen").hidden=true;document.getElementById("appShell").hidden=false;
   document.querySelector(".profile-row strong").textContent=user.email||"Kreator";
   document.querySelector(".avatar").textContent=(user.email||"C")[0].toUpperCase();
   render();
-  try{await loadCloudState(user);cloudReady=true;saveState();render();document.getElementById("saveStatus").textContent="Tersinkron"}
+  try{
+    await loadCloudState(user);
+    if(guestSnapshot&&hasLocalData(guestSnapshot)&&confirm("Workspace tamu berisi data lokal. Impor ide, naskah, jadwal, dan catatan performa ke akun ini?")){
+      try{
+        await uploadSnapshot(guestSnapshot,user.id);
+        for(const key of ["ideas","scripts","events","metrics"]){
+          const merged=[...guestSnapshot[key],...state[key]];
+          state[key]=merged.filter((item,index,all)=>all.findIndex(x=>x.id===item.id)===index);
+        }
+      }catch(importError){console.warn("Impor workspace tamu:",importError);toast("Workspace akun terbuka, tetapi data tamu belum berhasil diimpor. Data tamu tetap tersimpan di perangkat.")}
+    }
+    cloudReady=true;saveState();render();document.getElementById("saveStatus").textContent="Tersinkron"
+  }
   catch(error){console.error("ClipFlow load:",error);
     // Offline: tetap buka aplikasi dengan salinan di perangkat, sinkron lagi saat online.
     if(!navigator.onLine){activeUserId=null;document.getElementById("saveStatus").textContent="Offline, tersimpan di perangkat";return}
