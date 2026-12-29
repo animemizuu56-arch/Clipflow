@@ -138,7 +138,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private fun writeQueue(rows: List<JSONObject>) = store.edit().putString("deletes", JSONArray(rows).toString()).apply()
 
     /** Kirim penghapusan tertunda, unggah data lokal, lalu ambil data akun. */
-    suspend fun sync() = syncLock.withLock {
+    suspend fun sync(): Unit = syncLock.withLock {
         val session = api.session ?: return@withLock
         saveStatus = "Menyinkronkan..."
         try {

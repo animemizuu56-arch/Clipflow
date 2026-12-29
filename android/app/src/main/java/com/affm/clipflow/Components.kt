@@ -56,8 +56,8 @@ fun Txt(
     align: TextAlign? = null,
     family: FontFamily = Jakarta,
 ) = Text(
-    text, modifier, color, size.sp, fontWeight = weight, fontFamily = family, maxLines = lines,
-    overflow = TextOverflow.Ellipsis, textAlign = align, lineHeight = (size * 1.45f).sp,
+    text = text, modifier = modifier, color = color, fontSize = size.sp, fontWeight = weight, fontFamily = family,
+    maxLines = lines, overflow = TextOverflow.Ellipsis, textAlign = align, lineHeight = (size * 1.45f).sp,
 )
 
 @Composable
