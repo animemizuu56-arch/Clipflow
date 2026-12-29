@@ -1,47 +1,41 @@
 # ClipFlow Android
 
-Native Android app for ClipFlow, built with Kotlin and Jetpack Compose. This is a separate Gradle project inside the existing ClipFlow repository; the website source and its Vercel deployment are not changed by this app module.
+Android app shell for the existing ClipFlow web application. The APK loads the production ClipFlow website inside a native Android WebView; it does not recreate the website UI in Compose.
 
 ## Requirements
 
-- Android Studio with Android SDK 36
+- Android Studio / Android SDK 36
 - JDK 17
-- Gradle 8.13 (the GitHub Actions workflow installs it automatically)
+- Gradle 8.13 (GitHub Actions installs it automatically)
 
-## Supabase configuration
+## App identity and signing
 
-The app uses the existing ClipFlow Supabase project and its existing Auth setup. It only uses the public publishable key; never put a service-role or secret key in an Android app.
+- Application ID: `com.affm.clipflow`
+- Launcher branding: existing ClipFlow logo resource
+- Release signing: persistent GitHub Actions secrets. Keep the keystore and its passwords unchanged so future APKs can update the installed app.
+- The APK uses the same web app as Vercel. Website changes appear in the APK after deployment; native shell changes require a new APK.
 
-Create `android/local.properties` and add:
+## Android integration
 
-```properties
-SUPABASE_URL=https://ywntfkkkghdzkgzpswch.supabase.co
-SUPABASE_PUBLISHABLE_KEY=YOUR_SUPABASE_PUBLISHABLE_KEY
-```
-
-This file is ignored by Git. For CI builds, configure GitHub Actions secrets named `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY`.
+- WebView is restricted to the ClipFlow Vercel host allowlist and HTTPS.
+- JavaScript, DOM storage, IndexedDB and the website service worker are available for the web app.
+- Native file selection supports the website's video and audio inputs.
+- Blob downloads from the video editor are streamed into Android's public Downloads collection.
+- Android Back follows website history before closing the app.
+- Cleartext traffic and arbitrary JavaScript bridge access are not enabled.
 
 ## Build
 
-Open the `android` folder in Android Studio and run the app, or build from that folder:
+Open the `android` folder in Android Studio, or build from that folder:
 
 ```bash
-gradle assembleDebug
+gradle assembleRelease
 ```
 
-The debug APK is generated at:
+The release APK is generated at:
 
-`app/build/outputs/apk/debug/app-debug.apk`
+`app/build/outputs/apk/release/app-release.apk`
 
-## Current milestone
+## Deployment access requirement
 
-- Native Android project foundation
-- Liquid-glass dark interface
-- Email/password sign-in and sign-up using the existing Supabase Auth
-- Native navigation shell for Dashboard, Idea Studio, Script Studio, Content Planner, Content Library, and Analytics
-
-The next milestone wires each screen to the existing per-user Supabase tables and adds the native video project workflow.
-
-
-## Native app branding
-The Android launcher icon and in-app brand mark use the ClipFlow gradient play logo resource at `app/src/main/res/drawable/clipflow_logo.xml`.
+The Vercel project currently has SSO protection enabled for non-custom domains. The APK's WebView needs a publicly reachable production hostname or a custom domain excluded from that protection. Do not disable Vercel SSO until the project owner explicitly approves the public-access change.
