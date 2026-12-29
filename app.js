@@ -14,7 +14,7 @@ const content = document.getElementById("appContent");
 const modal = document.getElementById("itemModal");
 const form = document.getElementById("itemForm");
 const toastEl = document.getElementById("toast");
-const titles = {dashboard:"Beranda",ideas:"Ide",scripts:"Naskah",planner:"Jadwal",library:"Koleksi",analytics:"Performa",settings:"Pengaturan"};
+const titles = {dashboard:"Beranda",ideas:"Ide",scripts:"Naskah",planner:"Jadwal",library:"Koleksi",analytics:"Performa",settings:"Profil"};
 const DELETE_QUEUE = "clipflow.pendingDeletes";
 const TABLES = {ideas:"ideas",scripts:"scripts",events:"planner_events",metrics:"analytics_metrics"};
 function loadState(){try{return {...initialState,...JSON.parse(localStorage.getItem(storageKey)||"{}")}}catch{return {...initialState}}}
@@ -104,6 +104,8 @@ function setPage(page){
   currentPage=page;
   document.querySelectorAll("[data-page].nav-item,[data-page].tab").forEach(b=>{const on=b.dataset.page===page;b.classList.toggle("active",on);on?b.setAttribute("aria-current","page"):b.removeAttribute("aria-current")});
   document.getElementById("pageCrumb").textContent=titles[page];
+  const slot=["dashboard","ideas","scripts","planner"].indexOf(page);
+  document.getElementById("tabbar").style.setProperty("--i",slot<0?4:slot);
   closeMenu();render();window.scrollTo(0,0);
 }
 function closeMenu(){document.getElementById("sidebar").classList.remove("open")}
@@ -150,9 +152,9 @@ function renderAnalytics(){
 }
 function renderSettings(){
   const row=(title,desc,extra)=>`<div class="settings-row"><div><strong>${title}</strong><p>${desc}</p></div>${extra}</div>`;
-  return heading("Pengaturan","Akun, aplikasi, dan data.")+`<section class="panel glass">${row("Akun",escapeHTML(currentUser?.email||""),`<button type="button" class="button secondary" data-logout>Keluar</button>`)}${row("Aplikasi","Pasang di ponsel atau komputer.",isInstalled()?'<span class="pill done">Terpasang</span>':`<button type="button" class="button secondary" data-install>${icon("download")}Pasang</button>`)}${row("Ekspor data","Unduh salinan semua datamu.",'<button type="button" class="button secondary" id="exportData">Ekspor</button>')}${row("Bersihkan perangkat","Hapus salinan di perangkat ini. Data yang sudah tersinkron tetap ada di akun.",'<button type="button" class="button danger" id="clearData">Bersihkan</button>')}</section>`;
+  return profileCard()+styleBox()+`<section class="panel glass account">${row("Akun",escapeHTML(currentUser?.email||""),`<button type="button" class="button secondary" data-logout>Keluar</button>`)}${row("Aplikasi","Pasang di ponsel atau komputer.",isInstalled()?'<span class="pill done">Terpasang</span>':`<button type="button" class="button secondary" data-install>${icon("download")}Pasang</button>`)}${row("Ekspor data","Unduh salinan semua datamu.",'<button type="button" class="button secondary" id="exportData">Ekspor</button>')}${row("Bersihkan perangkat","Hapus salinan di perangkat ini. Data yang sudah tersinkron tetap ada di akun.",'<button type="button" class="button danger" id="clearData">Bersihkan</button>')}</section>`;
 }
-function render(){const pages={dashboard:renderDashboard,ideas:renderIdeas,scripts:renderScripts,planner:renderPlanner,library:renderLibrary,analytics:renderAnalytics,settings:renderSettings};content.innerHTML=pages[currentPage]();bindDynamic()}
+function render(){const pages={dashboard:renderDashboard,ideas:renderIdeas,scripts:renderScripts,planner:renderPlanner,library:renderLibrary,analytics:renderAnalytics,settings:renderSettings};content.innerHTML=pages[currentPage]();bindDynamic();bindProfile()}
 
 const modalNames={ideas:"Ide",scripts:"Naskah",events:"Jadwal",metrics:"Performa"};
 function openModal(type,item=null){
