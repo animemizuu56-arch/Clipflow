@@ -13,6 +13,7 @@ ClipFlow adalah workspace untuk kreator video pendek yang ingin mengelola ide, n
 - Content Library: pencarian ide dan naskah tersimpan.
 - Analytics: pencatatan performa manual dan grafik sederhana.
 - PWA: bisa dipasang di ponsel dan komputer, serta bisa dibuka saat offline.
+- Auto Video Editor: potong jeda, preset, rasio, musik, dan ekspor MP4 dengan FFmpeg di perangkat.
 - Ekspor dan hapus data lokal.
 
 ## Menjalankan secara lokal

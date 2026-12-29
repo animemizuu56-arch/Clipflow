@@ -41,7 +41,7 @@ function syncStyleControls(){
 }
 function bindProfile(){
   paintProfile();
-  const box=content.querySelector(".style-box");
+  const box=content.querySelector(".style-box:not(.editor-options)");
   if(!box)return;
   box.open=styleOpen;box.addEventListener("toggle",()=>styleOpen=box.open);
   const set=(key,value)=>{Theme.set(key,value);syncStyleControls()};

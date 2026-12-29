@@ -1,0 +1,2 @@
+- ffmpeg.js, 814.ffmpeg.js: @ffmpeg/ffmpeg 0.12 (MIT), https://github.com/ffmpegwasm/ffmpeg.wasm
+- ffmpeg-core.js, ffmpeg-core.wasm: @ffmpeg/core 0.12 (GPL-2.0-or-later, memuat FFmpeg dan x264), sumber di repositori yang sama.

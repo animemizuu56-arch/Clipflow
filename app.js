@@ -14,7 +14,7 @@ const content = document.getElementById("appContent");
 const modal = document.getElementById("itemModal");
 const form = document.getElementById("itemForm");
 const toastEl = document.getElementById("toast");
-const titles = {dashboard:"Beranda",ideas:"Ide",scripts:"Naskah",planner:"Jadwal",library:"Koleksi",analytics:"Performa",settings:"Profil"};
+const titles = {dashboard:"Beranda",ideas:"Ide",scripts:"Naskah",planner:"Jadwal",library:"Koleksi",analytics:"Performa",settings:"Profil",editor:"Auto Editor"};
 const DELETE_QUEUE = "clipflow.pendingDeletes";
 const TABLES = {ideas:"ideas",scripts:"scripts",events:"planner_events",metrics:"analytics_metrics"};
 function loadState(){try{return {...initialState,...JSON.parse(localStorage.getItem(storageKey)||"{}")}}catch{return {...initialState}}}
@@ -81,6 +81,7 @@ async function activateUser(user){
     activeUserId=null;currentUser=null;cloudReady=false;document.getElementById("appShell").hidden=true;document.getElementById("authScreen").hidden=false;document.getElementById("authMessage").textContent="Gagal memuat data cloud: "+(error.message||"periksa koneksi");document.getElementById("authMessage").className="auth-message error"}
 }
 function showSignedOut(){
+  if(typeof VideoEditor!=="undefined")VideoEditor.reset();
   activeUserId=null;currentUser=null;cloudReady=false;state={...initialState};
   document.getElementById("appShell").hidden=true;document.getElementById("authScreen").hidden=false;
   document.getElementById("authMessage").textContent="";
@@ -154,7 +155,7 @@ function renderSettings(){
   const row=(title,desc,extra)=>`<div class="settings-row"><div><strong>${title}</strong><p>${desc}</p></div>${extra}</div>`;
   return profileCard()+styleBox()+`<section class="panel glass account">${row("Akun",escapeHTML(currentUser?.email||""),`<button type="button" class="button secondary" data-logout>Keluar</button>`)}${row("Aplikasi","Pasang di ponsel atau komputer.",isInstalled()?'<span class="pill done">Terpasang</span>':`<button type="button" class="button secondary" data-install>${icon("download")}Pasang</button>`)}${row("Ekspor data","Unduh salinan semua datamu.",'<button type="button" class="button secondary" id="exportData">Ekspor</button>')}${row("Bersihkan perangkat","Hapus salinan di perangkat ini. Data yang sudah tersinkron tetap ada di akun.",'<button type="button" class="button danger" id="clearData">Bersihkan</button>')}</section>`;
 }
-function render(){const pages={dashboard:renderDashboard,ideas:renderIdeas,scripts:renderScripts,planner:renderPlanner,library:renderLibrary,analytics:renderAnalytics,settings:renderSettings};content.innerHTML=pages[currentPage]();bindDynamic();bindProfile()}
+function render(){const pages={dashboard:renderDashboard,ideas:renderIdeas,scripts:renderScripts,planner:renderPlanner,library:renderLibrary,analytics:renderAnalytics,settings:renderSettings,editor:()=>VideoEditor.view()};content.innerHTML=pages[currentPage]();bindDynamic();bindProfile();if(currentPage==="editor")VideoEditor.bind()}
 
 const modalNames={ideas:"Ide",scripts:"Naskah",events:"Jadwal",metrics:"Performa"};
 function openModal(type,item=null){

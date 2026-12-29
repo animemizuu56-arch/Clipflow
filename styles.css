@@ -308,3 +308,22 @@ input,select{border-radius:16px}
 /* lensa harus bening, menu bawah tetap jelas */
 .lens{background:rgba(255,255,255,calc(.04 + var(--glass-a) * .15));-webkit-backdrop-filter:blur(calc(var(--blur) * .18)) saturate(190%);backdrop-filter:blur(calc(var(--blur) * .18)) saturate(190%);color:var(--text)}
 @media(max-width:760px){.tabbar.glass,[data-theme=light] .tabbar.glass{background:color-mix(in srgb,var(--surface) 78%,transparent)}}
+
+/* Auto Video Editor: memakai komponen yang sudah ada */
+.editor-page{max-width:760px;display:grid;grid-template-columns:minmax(0,1fr);gap:14px;margin:0 auto}
+.editor-page .panel{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+.editor-page .style-box{max-width:none;margin:0}
+.editor-page .section-row{margin:14px 0 0}
+.drop{position:relative;display:flex;flex-direction:column;align-items:center;gap:6px;padding:28px 16px;border:2px dashed var(--accent);border-radius:var(--r);background:color-mix(in srgb,var(--accent) 8%,transparent);text-align:center;cursor:pointer;overflow-wrap:anywhere}
+.drop .i{width:30px;height:30px;color:var(--ink-accent)}
+.drop span{font-size:12px;font-weight:500;color:var(--muted)}
+.drop input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.drop:focus-within{outline:2px solid var(--ink-accent)}
+.preset-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.preset-grid button{display:grid;gap:3px;padding:14px;border:1px solid var(--line);border-radius:18px;background:var(--fill);text-align:left}
+.preset-grid button span{font-size:12px;color:var(--muted)}
+.preset-grid button[aria-pressed=true]{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 18%,transparent);box-shadow:inset 0 0 0 1px var(--accent)}
+.editor-result video{width:100%;max-height:65vh;border-radius:var(--r);background:#000}
+.editor-result progress{width:100%;height:12px;accent-color:var(--accent)}
+.row-actions{display:flex;flex-wrap:wrap;gap:8px}
+a.button{text-decoration:none}
