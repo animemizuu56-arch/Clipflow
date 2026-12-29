@@ -7,13 +7,17 @@ const VideoEditor=(()=>{
   const mb=bytes=>(bytes/1048576).toFixed(1).replace(".",",")+" MB";
   const clock=s=>`${Math.floor(s/60)}:${String(Math.round(s%60)).padStart(2,"0")}`;
   const refresh=()=>{if(currentPage==="editor")render()};
+  const workspace=()=>typeof workspaceId==="function"?workspaceId():currentUser?.id;
+  const localHistoryKey=()=> "clipflow.video.history."+workspace();
+  const readLocalHistory=()=>{try{return JSON.parse(localStorage.getItem(localHistoryKey())||"[]")}catch{return []}};
+  const writeLocalHistory=rows=>localStorage.setItem(localHistoryKey(),JSON.stringify(rows));
 
   // Hasil video disimpan di perangkat (maksimal 5); hanya metadata yang ke Supabase.
   const db=()=>new Promise((ok,fail)=>{const r=indexedDB.open("clipflow-video",1);r.onupgradeneeded=()=>r.result.createObjectStore("hasil");r.onsuccess=()=>ok(r.result);r.onerror=()=>fail(r.error)});
   async function store(mode,action){const d=await db();try{return await new Promise((ok,fail)=>{const tx=d.transaction("hasil",mode),r=action(tx.objectStore("hasil"));tx.oncomplete=()=>ok(r.result);tx.onerror=tx.onabort=()=>fail(tx.error)})}finally{d.close()}}
   async function saveResult(id,blob){
     try{
-      await store("readwrite",s=>s.put({blob,at:Date.now(),user:currentUser?.id},id));
+      await store("readwrite",s=>s.put({blob,at:Date.now(),user:workspace()},id));
       const keys=await store("readonly",s=>s.getAllKeys()),values=await store("readonly",s=>s.getAll());
       const old=keys.map((k,i)=>[k,values[i].at]).sort((a,b)=>b[1]-a[1]).slice(5);
       for(const [key] of old)await store("readwrite",s=>s.delete(key));
@@ -23,10 +27,17 @@ const VideoEditor=(()=>{
   const table=()=>supabaseClient.from("video_projects");
   async function record(job,values){
     if(!job.saved)return;
+    if(!currentUser){
+      const rows=readLocalHistory(),now=new Date().toISOString();
+      const previous=rows.find(row=>row.id===job.id)||{};
+      const next={...previous,id:job.id,title:job.file?.name?.slice(0,120)||job.title||"Video",preset:job.settings.preset,settings:{...job.settings,music:!!job.music},source_name:job.file?.name||previous.source_name||"",source_size:job.file?.size||previous.source_size||0,created_at:previous.created_at||now,updated_at:now,...values};
+      writeLocalHistory([next,...rows.filter(row=>row.id!==job.id)].slice(0,30));history=readLocalHistory();return;
+    }
     const {error}=await table().update({...values,updated_at:new Date().toISOString()}).eq("id",job.id);
     if(error)console.warn("Riwayat:",error.message);
   }
   async function loadHistory(){
+    if(!currentUser){history=readLocalHistory();historyError="";refresh();return}
     try{
       const {data,error}=await table().select("*").order("created_at",{ascending:false});
       if(error)throw error;
@@ -45,11 +56,13 @@ const VideoEditor=(()=>{
   }
   async function enqueue(){
     if(!form.file)return;
-    const job={id:crypto.randomUUID(),user:currentUser.id,file:form.file,music:form.music,settings:{...form.settings},status:"antre",progress:0,detail:"",saved:false};
+    const job={id:crypto.randomUUID(),user:workspace(),file:form.file,music:form.music,settings:{...form.settings},status:"antre",progress:0,detail:"",saved:false};
     jobs.unshift(job);selected=job.id;render();
-    const {error}=await table().insert({id:job.id,title:job.file.name.slice(0,120)||"Video",preset:job.settings.preset,settings:{...job.settings,music:!!job.music},source_name:job.file.name.slice(0,200),source_size:job.file.size});
-    job.saved=!error;
-    if(error)toast("Video tetap diproses, tetapi riwayat tidak tersimpan.");
+    if(currentUser){
+      const {error}=await table().insert({id:job.id,title:job.file.name.slice(0,120)||"Video",preset:job.settings.preset,settings:{...job.settings,music:!!job.music},source_name:job.file.name.slice(0,200),source_size:job.file.size});
+      job.saved=!error;
+      if(error)toast("Video tetap diproses, tetapi riwayat cloud tidak tersimpan.");
+    }else{job.saved=true;await record(job,{status:"antre"});}
     job.ready=true;pump();
   }
   async function pump(){
@@ -80,7 +93,7 @@ const VideoEditor=(()=>{
       }
     }finally{
       lock?.release().catch(()=>{});running=false;
-      if(job.user===currentUser?.id){await loadHistory();pump()}
+      if(job.user===workspace()){await loadHistory();pump()}
     }
   }
   function cancel(id){
@@ -101,17 +114,17 @@ const VideoEditor=(()=>{
     let job=jobs.find(j=>j.id===id);
     if(!job?.url){
       const saved=await store("readonly",s=>s.get(id)).catch(()=>null);
-      if(!saved||saved.user!==currentUser.id)return toast("File hasil hanya ada di perangkat tempat video diproses.");
+      if(!saved||saved.user!==workspace())return toast("File hasil hanya ada di perangkat tempat video diproses.");
       const row=history.find(r=>r.id===id);
-      job={id,user:currentUser.id,status:"selesai",saved:true,settings:{...DEFAULTS,...row.settings},url:URL.createObjectURL(saved.blob),result:{blob:saved.blob,duration:Number(row.output_duration),sourceDuration:Number(row.source_duration),segments:row.segment_count},title:row.title};
+      job={id,user:workspace(),status:"selesai",saved:true,settings:{...DEFAULTS,...row.settings},url:URL.createObjectURL(saved.blob),result:{blob:saved.blob,duration:Number(row.output_duration),sourceDuration:Number(row.source_duration),segments:row.segment_count},title:row.title};
       jobs.push(job);
     }
     selected=id;render();content.querySelector(".editor-result")?.scrollIntoView({behavior:"smooth"});
   }
   async function remove(id){
     if(!confirm("Hapus proyek ini dan file hasilnya?"))return;
-    const {error}=await table().delete().eq("id",id);
-    if(error)return toast("Belum bisa dihapus. Periksa koneksi.");
+    if(currentUser){const {error}=await table().delete().eq("id",id);if(error)return toast("Belum bisa dihapus. Periksa koneksi.");}
+    else writeLocalHistory(readLocalHistory().filter(row=>row.id!==id));
     await store("readwrite",s=>s.delete(id)).catch(()=>{});
     const job=jobs.find(j=>j.id===id);if(job?.url)URL.revokeObjectURL(job.url);
     jobs=jobs.filter(j=>j.id!==id);history=history.filter(r=>r.id!==id);render();toast("Proyek dihapus.");
