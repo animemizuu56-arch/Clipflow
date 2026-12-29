@@ -303,7 +303,7 @@ private fun MainDashboard(
                 Text("ClipFlow", color = p.text, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
                 Text("CREATOR WORKSPACE", color = p.muted, fontSize = 8.sp, letterSpacing = 1.8.sp)
             }
-            Text("Tersinkron", color = p.cyan, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+            Text("WORKSPACE", color = p.cyan, fontSize = 9.sp, letterSpacing = 1.1.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.width(12.dp))
             Box(
                 Modifier.size(36.dp).clip(CircleShape)
