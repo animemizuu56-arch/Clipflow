@@ -49,8 +49,17 @@ android {
     }
 }
 
+// A transitive AndroidX dependency still requests Lifecycle 2.11.0.
+// Force both published coordinates back to the SDK-36-compatible 2.10.0 line.
+configurations.configureEach {
+    resolutionStrategy.force(
+        "androidx.lifecycle:lifecycle-runtime-compose:2.10.0",
+        "androidx.lifecycle:lifecycle-runtime-compose-android:2.10.0",
+        "androidx.lifecycle:lifecycle-runtime-ktx:2.10.0"
+    )
+}
+
 dependencies {
-    // Versions remain compatible with AGP 8.13.2 and compileSdk 36.
     val composeBom = platform("androidx.compose:compose-bom:2025.12.00")
     implementation(composeBom)
     androidTestImplementation(composeBom)
