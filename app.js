@@ -8,6 +8,10 @@ let currentUser = null;
 let cloudReady = false;
 let authMode = "login";
 let activeUserId = null;
+const GUEST_ID_KEY = "clipflow.guest.id";
+function guestWorkspaceId(){let id=localStorage.getItem(GUEST_ID_KEY);if(!id){id=crypto.randomUUID();localStorage.setItem(GUEST_ID_KEY,id)}return id}
+const isGuest=()=>activeUserId==="guest";
+const workspaceId=()=>currentUser?.id|| (isGuest()?guestWorkspaceId():null);
 let editing = null;
 let currentPage = "dashboard";
 const content = document.getElementById("appContent");
@@ -79,6 +83,17 @@ async function activateUser(user){
     // Offline: tetap buka aplikasi dengan salinan di perangkat, sinkron lagi saat online.
     if(!navigator.onLine){activeUserId=null;document.getElementById("saveStatus").textContent="Offline, tersimpan di perangkat";return}
     activeUserId=null;currentUser=null;cloudReady=false;document.getElementById("appShell").hidden=true;document.getElementById("authScreen").hidden=false;document.getElementById("authMessage").textContent="Gagal memuat data cloud: "+(error.message||"periksa koneksi");document.getElementById("authMessage").className="auth-message error"}
+}
+function activateGuest(){
+  if(activeUserId==="guest")return;
+  if(typeof VideoEditor!=="undefined")VideoEditor.reset();
+  currentUser=null;activeUserId="guest";cloudReady=false;
+  storageKey=STORAGE_KEY+".guest."+guestWorkspaceId();state=loadState();
+  document.getElementById("authScreen").hidden=true;document.getElementById("appShell").hidden=false;
+  document.querySelector(".profile-row strong").textContent="Mode tamu";
+  document.querySelector(".avatar").textContent="T";
+  document.getElementById("saveStatus").textContent="Tersimpan di perangkat";
+  render();
 }
 function showSignedOut(){
   if(typeof VideoEditor!=="undefined")VideoEditor.reset();
@@ -153,7 +168,7 @@ function renderAnalytics(){
 }
 function renderSettings(){
   const row=(title,desc,extra)=>`<div class="settings-row"><div><strong>${title}</strong><p>${desc}</p></div>${extra}</div>`;
-  return profileCard()+styleBox()+`<section class="panel glass account">${row("Akun",escapeHTML(currentUser?.email||""),`<button type="button" class="button secondary" data-logout>Keluar</button>`)}${row("Aplikasi","Pasang di ponsel atau komputer.",isInstalled()?'<span class="pill done">Terpasang</span>':`<button type="button" class="button secondary" data-install>${icon("download")}Pasang</button>`)}${row("Ekspor data","Unduh salinan semua datamu.",'<button type="button" class="button secondary" id="exportData">Ekspor</button>')}${row("Bersihkan perangkat","Hapus salinan di perangkat ini. Data yang sudah tersinkron tetap ada di akun.",'<button type="button" class="button danger" id="clearData">Bersihkan</button>')}</section>`;
+  return profileCard()+styleBox()+`<section class="panel glass account">${row("Akun",escapeHTML(currentUser?.email||(isGuest()?"Mode tamu · data hanya di perangkat":"")),`<button type="button" class="button secondary" data-logout>${isGuest()?"Keluar dari mode tamu":"Keluar"}</button>`)}${row("Aplikasi","Pasang di ponsel atau komputer.",isInstalled()?'<span class="pill done">Terpasang</span>':`<button type="button" class="button secondary" data-install>${icon("download")}Pasang</button>`)}${row("Ekspor data","Unduh salinan semua datamu.",'<button type="button" class="button secondary" id="exportData">Ekspor</button>')}${row("Bersihkan perangkat","Hapus salinan di perangkat ini. Data yang sudah tersinkron tetap ada di akun.",'<button type="button" class="button danger" id="clearData">Bersihkan</button>')}</section>`;
 }
 function render(){const pages={dashboard:renderDashboard,ideas:renderIdeas,scripts:renderScripts,planner:renderPlanner,library:renderLibrary,analytics:renderAnalytics,settings:renderSettings,editor:()=>VideoEditor.view()};content.innerHTML=pages[currentPage]();bindDynamic();bindProfile();if(currentPage==="editor")VideoEditor.bind()}
 
@@ -239,6 +254,7 @@ form.addEventListener("submit",e=>{
   saveState();modal.close();render();toast("Disimpan.");
 });
 
+document.getElementById("guestStart").addEventListener("click",activateGuest);
 const authLabel=()=>authMode==="login"?"Masuk":"Buat akun";
 document.getElementById("authToggle").addEventListener("click",()=>{
   authMode=authMode==="login"?"signup":"login";const login=authMode==="login";
@@ -268,14 +284,14 @@ document.getElementById("authForm").addEventListener("submit",async e=>{
     say(known[error.message]||(navigator.onLine?error.message:"Kamu sedang offline. Sambungkan internet untuk masuk."),"error");
   }finally{submit.disabled=false;submit.textContent=authLabel()}
 });
-async function logout(){const {error}=await supabaseClient.auth.signOut();if(error)toast(error.message);else{closeMenu();showSignedOut()}}
+async function logout(){if(isGuest()){closeMenu();showSignedOut();return}const {error}=await supabaseClient.auth.signOut();if(error)toast(error.message);else{closeMenu();showSignedOut()}}
 document.getElementById("accountLogout").addEventListener("click",logout);
 document.querySelectorAll(".sidebar [data-page],.tabbar [data-page]").forEach(b=>b.addEventListener("click",()=>setPage(b.dataset.page)));
 document.getElementById("quickAdd").addEventListener("click",()=>openModal("ideas"));
 document.getElementById("menuToggle").addEventListener("click",e=>{e.currentTarget.setAttribute("aria-expanded",String(document.getElementById("sidebar").classList.toggle("open")));Liquid.sync()});
 // Tombol kembali di Android berpindah halaman, bukan menutup aplikasi.
 history.replaceState({page:currentPage},"");
-window.addEventListener("popstate",e=>{if(e.state?.page&&currentUser)setPage(e.state.page,true)});
+window.addEventListener("popstate",e=>{if(e.state?.page&&(currentUser||isGuest()))setPage(e.state.page,true)});
 document.getElementById("scrim").addEventListener("click",closeMenu);
 document.addEventListener("keydown",e=>{if(e.key==="Escape")closeMenu()});
 const networkStatus=()=>document.getElementById("networkStatus").textContent=navigator.onLine?"Online":"Offline";
