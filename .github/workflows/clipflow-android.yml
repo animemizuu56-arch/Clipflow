@@ -28,17 +28,32 @@ jobs:
         with:
           gradle-version: "8.13"
 
-      - name: Build debug APK
+      - name: Decode persistent signing key
+        env:
+          CLIPFLOW_KEYSTORE_BASE64: ${{ secrets.CLIPFLOW_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$CLIPFLOW_KEYSTORE_BASE64" ]; then
+            echo "::error::Add CLIPFLOW_KEYSTORE_BASE64 and the other CLIPFLOW signing secrets before building a release."
+            exit 1
+          fi
+          echo "$CLIPFLOW_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/clipflow-release.jks"
+          test -s "$RUNNER_TEMP/clipflow-release.jks"
+
+      - name: Build signed release APK
         working-directory: android
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
-        run: gradle assembleDebug
+          CLIPFLOW_KEYSTORE_PATH: ${{ runner.temp }}/clipflow-release.jks
+          CLIPFLOW_STORE_PASSWORD: ${{ secrets.CLIPFLOW_STORE_PASSWORD }}
+          CLIPFLOW_KEY_ALIAS: ${{ secrets.CLIPFLOW_KEY_ALIAS }}
+          CLIPFLOW_KEY_PASSWORD: ${{ secrets.CLIPFLOW_KEY_PASSWORD }}
+        run: gradle assembleRelease
 
-      - name: Upload APK
+      - name: Upload signed APK
         uses: actions/upload-artifact@v4
         with:
-          name: ClipFlow-debug-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: ClipFlow-release-apk
+          path: android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 30
