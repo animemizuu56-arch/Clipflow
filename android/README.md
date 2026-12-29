@@ -41,3 +41,7 @@ The debug APK is generated at:
 - Native navigation shell for Dashboard, Idea Studio, Script Studio, Content Planner, Content Library, and Analytics
 
 The next milestone wires each screen to the existing per-user Supabase tables and adds the native video project workflow.
+
+
+## Native app branding
+The Android launcher icon and in-app brand mark use the ClipFlow gradient play logo resource at `app/src/main/res/drawable/clipflow_logo.xml`.
