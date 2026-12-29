@@ -45,10 +45,10 @@
   <dialog class="modal" id="itemModal">
     <form method="dialog" id="itemForm">
       <div class="modal-head"><div><span class="eyebrow" id="modalEyebrow">IDEA STUDIO</span><h2 id="modalTitle">Ide baru</h2></div><button class="icon-button" value="cancel" aria-label="Tutup">×</button></div>
-      <label for="itemTitle">Judul</label><input id="itemTitle" name="title" maxlength="100" placeholder="Contoh: 3 kesalahan kreator pemula" required>
-      <label for="itemPlatform">Platform</label><select id="itemPlatform" name="platform"><option>TikTok</option><option>YouTube Shorts</option><option>Instagram Reels</option><option>Semua platform</option></select>
-      <label for="itemCategory">Kategori</label><input id="itemCategory" name="category" maxlength="40" placeholder="Edukasi, hiburan, gaming...">
-      <label for="itemNotes">Catatan</label><textarea id="itemNotes" name="notes" rows="4" placeholder="Hook, poin penting, atau catatan singkat..."></textarea>
+      <div class="form-field"><label for="itemTitle">Judul</label><input id="itemTitle" name="title" maxlength="100" placeholder="Contoh: 3 kesalahan kreator pemula" required></div>
+      <div class="form-field"><label for="itemPlatform">Platform</label><select id="itemPlatform" name="platform"><option>TikTok</option><option>YouTube Shorts</option><option>Instagram Reels</option><option>Semua platform</option></select></div>
+      <div class="form-field"><label for="itemCategory">Kategori</label><input id="itemCategory" name="category" maxlength="40" placeholder="Edukasi, hiburan, gaming..."></div>
+      <div class="form-field"><label for="itemNotes">Catatan</label><textarea id="itemNotes" name="notes" rows="4" placeholder="Hook, poin penting, atau catatan singkat..."></textarea></div>
       <div class="modal-actions"><button class="button secondary" value="cancel">Batal</button><button class="button primary" id="saveItem" value="default">Simpan</button></div>
     </form>
   </dialog>
