@@ -3,11 +3,11 @@ const VideoEngine=(()=>{
   const LIMITS={bytes:300*1024*1024,seconds:300,segments:60};
   const PRESETS={
     dynamic:{label:"Dynamic",desc:"Potongan cepat dan energik",noise:-32,silence:.35,pad:.08,fade:0,color:"eq=saturation=1.18:contrast=1.06"},
-    cinematic:{label:"Cinematic",desc:"Warna film, transisi gelap",noise:-35,silence:.8,pad:.25,fade:.3,color:"eq=contrast=1.08:saturation=0.9,colorbalance=bs=0.06:rh=0.05"},
+    cinematic:{label:"Cinematic",desc:"Warna film, transisi gelap",noise:-35,silence:.8,pad:.25,fade:.3,color:"eq=contrast=1.08:saturation=0.9:gamma_b=1.04"},
     podcast:{label:"Podcast",desc:"Suara bicara lebih jelas",noise:-35,silence:.9,pad:.2,fade:0,color:"",voice:"highpass=f=80,acompressor"},
-    vlog:{label:"Vlog",desc:"Natural dan hangat",noise:-35,silence:.6,pad:.15,fade:0,color:"eq=saturation=1.05,colorbalance=rm=0.03:bm=-0.02"},
+    vlog:{label:"Vlog",desc:"Natural dan hangat",noise:-35,silence:.6,pad:.15,fade:0,color:"eq=saturation=1.05:gamma_r=1.04:gamma_b=0.97"},
     storytelling:{label:"Storytelling",desc:"Jeda napas tetap terasa",noise:-38,silence:1,pad:.3,fade:.25,color:"eq=contrast=1.04"},
-    educational:{label:"Educational",desc:"Rapi dan tajam",noise:-35,silence:.7,pad:.2,fade:0,color:"unsharp=5:5:0.6"}
+    educational:{label:"Educational",desc:"Rapi dan tajam",noise:-35,silence:.7,pad:.2,fade:0,color:"unsharp=3:3:0.6"}
   };
   let ffmpeg=null,logs=[],onTime=null;
   const script=src=>new Promise((ok,fail)=>{const s=document.createElement("script");s.src=src;s.onload=ok;s.onerror=()=>{s.remove();fail(new Error("Mesin video gagal diunduh. Periksa koneksi."))};document.head.append(s)});
@@ -78,7 +78,10 @@ const VideoEngine=(()=>{
       if(!keep.length)throw new Error("Seluruh video terdeteksi hening. Matikan opsi potong jeda.");
       const length=keep.reduce((s,[a,b])=>s+b-a,0);
       const [w,h]=size(settings.ratio,settings.resolution);
-      const frame=settings.fit==="pad"?`scale=${w}:${h}:force_original_aspect_ratio=decrease,pad=${w}:${h}:(ow-iw)/2:(oh-ih)/2`:`scale=${w}:${h}:force_original_aspect_ratio=increase,crop=${w}:${h}`;
+      // Potong dulu baru ubah ukuran, supaya piksel yang dibuang tidak ikut diproses.
+      const frame="fps=30,"+(settings.fit==="pad"
+        ?`scale=${w}:${h}:force_original_aspect_ratio=decrease:force_divisible_by=2:flags=fast_bilinear,pad=${w}:${h}:(ow-iw)/2:(oh-ih)/2`
+        :`crop='min(iw,ih*${w}/${h})':'min(ih,iw*${h}/${w})',scale=${w}:${h}:flags=fast_bilinear`);
       let done=0;
       for(const [i,[a,b]] of keep.entries()){
         const len=b-a,fade=Math.min(preset.fade,len/3),soft=Math.max(fade,.03),name=`seg${i}.mp4`;
@@ -87,7 +90,7 @@ const VideoEngine=(()=>{
         onTime=t=>report("memotong",.1+.8*(done+Math.min(len,Math.max(0,t)))/length,total,`Klip ${i+1} dari ${keep.length}`);
         onTime(0);made.push(name);
         await run(["-ss",a.toFixed(3),"-t",len.toFixed(3),"-i",src,...(hasAudio?[]:["-f","lavfi","-t",len.toFixed(3),"-i","anullsrc=r=48000:cl=stereo"]),
-          "-map","0:v:0","-map",hasAudio?"0:a:0":"1:a","-vf",video,...(hasAudio?["-af",audio]:[]),"-r","30",
+          "-map","0:v:0","-map",hasAudio?"0:a:0":"1:a","-vf",video,...(hasAudio?["-af",audio]:[]),
           "-c:v","libx264","-preset","ultrafast","-crf","23","-pix_fmt","yuv420p","-c:a","aac","-ar","48000","-ac","2","-shortest",name]);
         done+=len;
       }

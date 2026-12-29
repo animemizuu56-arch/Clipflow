@@ -1,5 +1,5 @@
 // Naikkan versi ini setiap kali daftar file berubah.
-const CACHE_NAME = "clipflow-v6";
+const CACHE_NAME = "clipflow-v7";
 // Mesin video besar (31 MB): disimpan terpisah setelah pertama dipakai.
 const ENGINE_CACHE = "clipflow-ffmpeg-0.12";
 const APP_SHELL = ["/", "/styles.css", "/app.js", "/pwa.js", "/theme.js", "/profile.js", "/liquid.js", "/video-engine.js", "/video-editor.js", "/fonts/grotesk.woff2", "/supabase-client.js", "/vendor/supabase.js", "/fonts/jakarta.woff2", "/manifest.webmanifest", "/icons/icon.svg", "/icons/icon-192.png"];
