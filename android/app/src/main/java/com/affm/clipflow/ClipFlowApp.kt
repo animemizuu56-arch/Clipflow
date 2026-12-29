@@ -1,301 +1,211 @@
 package com.affm.clipflow
 
-import androidx.compose.foundation.BorderStroke
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AutoAwesome
-import androidx.compose.material.icons.outlined.CalendarMonth
-import androidx.compose.material.icons.outlined.Collections
-import androidx.compose.material.icons.outlined.EditNote
-import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.Insights
-import androidx.compose.material.icons.outlined.Movie
-import androidx.compose.material.icons.outlined.Person
-import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.ArrowForward
-import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.Lightbulb
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Surface
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 
-private val Night = Color(0xFF080D19)
-private val Panel = Color(0xE6111A2E)
-private val Violet = Color(0xFF8B5CF6)
-private val Cyan = Color(0xFF38BDF8)
-private val MainText = Color(0xFFF8FAFC)
-private val Muted = Color(0xFF94A3B8)
-private val Stroke = Color(0x3394A3B8)
-
-private data class ClipTab(val label: String, val icon: ImageVector)
-
-private val tabs = listOf(
-    ClipTab("Beranda", Icons.Outlined.Home),
-    ClipTab("Ide", Icons.Outlined.Lightbulb),
-    ClipTab("Naskah", Icons.Outlined.EditNote),
-    ClipTab("Jadwal", Icons.Outlined.CalendarMonth),
-    ClipTab("Koleksi", Icons.Outlined.Collections),
-    ClipTab("Auto Editor", Icons.Outlined.Movie),
-    ClipTab("Performa", Icons.Outlined.Insights),
-    ClipTab("Profil", Icons.Outlined.Person)
-)
+/** Data yang sedang diedit di dialog; item null berarti baru. */
+data class Editing(val kind: Kind, val item: Item?)
 
 @Composable
-fun ClipFlowApp() {
-    var selected by remember { mutableStateOf("Beranda") }
-    MaterialTheme {
-        Scaffold(
-            containerColor = Night,
-            contentWindowInsets = WindowInsets(0, 0, 0, 0),
-            topBar = { ClipTopBar(selected) },
-            bottomBar = {
-                NavigationBar(
-                    containerColor = Color(0xF2111728),
-                    contentColor = MainText,
-                    tonalElevation = 0.dp
-                ) {
-                    val visibleTabs = listOf("Beranda", "Ide", "Naskah", "Jadwal", "Koleksi", "Auto Editor", "Performa", "Profil")
-                    visibleTabs.forEach { label ->
-                        val tab = tabs.first { it.label == label }
-                        NavigationBarItem(
-                            selected = selected == label,
-                            onClick = { selected = label },
-                            icon = { Icon(tab.icon, contentDescription = label) },
-                            label = { Text(label, fontSize = 9.sp, maxLines = 1) }
-                        )
-                    }
-                }
-            }
-        ) { padding ->
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.radialGradient(
-                            colors = listOf(Color(0x332D1D65), Night),
-                            radius = 900f
-                        )
-                    )
-                    .padding(padding)
-            ) {
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 18.dp, bottom = 24.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
-                ) {
-                    item { PageContent(selected, onNavigate = { selected = it }) }
+fun ClipFlowApp(model: AppViewModel) {
+    ClipFlowTheme(model.prefs) {
+        val p = LocalPalette.current
+        Surface(Modifier.fillMaxSize(), color = p.bg, contentColor = p.text) {
+            Box(Modifier.fillMaxSize()) {
+                Backdrop()
+                Box(Modifier.fillMaxSize().systemBarsPadding().imePadding()) {
+                    if (model.active) Shell(model) else AuthScreen(model)
                 }
             }
         }
+        if (model.guestImport != null) {
+            Confirm(
+                "Impor data tamu?",
+                "Workspace tamu berisi data di perangkat ini. Impor ide, naskah, jadwal, dan catatan performa ke akun ${model.email}?",
+                "Impor", { model.guestImport = null },
+            ) { model.importGuest() }
+        }
+    }
+}
+
+@Composable
+fun Confirm(title: String, text: String, action: String, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { H2(title) },
+        text = { Txt(text, 14) },
+        confirmButton = { TextButton(onConfirm) { Txt(action, 14, FontWeight.Bold, LocalPalette.current.ink) } },
+        dismissButton = { TextButton(onDismiss) { Txt("Batal", 14) } },
+    )
+}
+
+@Composable
+private fun Backdrop() {
+    val p = LocalPalette.current
+    Canvas(Modifier.fillMaxSize()) {
+        fun glow(color: Color, center: Offset, radius: Float) =
+            drawCircle(Brush.radialGradient(listOf(color, Color.Transparent), center, radius), radius, center)
+        val max = size.maxDimension
+        val grid = p.backdrop == "grid"
+        if (p.backdrop != "solid" && !(grid && !p.dark)) {
+            glow(p.accent.copy(alpha = if (grid) 0.12f else 0.4f), Offset(max * 0.1f, max * 0.05f), max * 0.45f)
+            glow(p.cyan.copy(alpha = if (grid) 0.07f else 0.22f), Offset(size.width, size.height), max * 0.45f)
+        }
+        if (grid) {
+            val step = 32.dp.toPx()
+            val line = p.line.copy(alpha = p.line.alpha * 0.6f)
+            var x = 0f
+            while (x < size.width) { drawLine(line, Offset(x, 0f), Offset(x, size.height)); x += step }
+            var y = 0f
+            while (y < size.height) { drawLine(line, Offset(0f, y), Offset(size.width, y)); y += step }
+        }
+    }
+}
+
+@Composable
+fun Brand() {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Image(painterResource(R.drawable.clipflow_logo), null, Modifier.size(34.dp))
+        Spacer(Modifier.width(11.dp))
+        Txt("ClipFlow", 20, FontWeight.ExtraBold, family = Grotesk)
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ClipTopBar(page: String) {
-    TopAppBar(
-        title = {
+private fun Shell(model: AppViewModel) {
+    val p = LocalPalette.current
+    var editing by remember { mutableStateOf<Editing?>(null) }
+    var more by remember { mutableStateOf(false) }
+    BackHandler(model.canGoBack) { model.back() }
+
+    Column(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
+        Glass(Modifier.padding(top = 8.dp), radius = 40.dp, padding = 7.dp) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Surface(
-                    shape = RoundedCornerShape(11.dp),
-                    color = Violet,
-                    modifier = Modifier.size(32.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Text("C", color = Color.White, fontWeight = FontWeight.Black, fontSize = 19.sp)
-                    }
-                }
+                Txt(model.page.title, weight = FontWeight.Bold, modifier = Modifier.padding(start = 12.dp))
+                Spacer(Modifier.weight(1f))
+                Txt(model.saveStatus, 12, color = p.cyan, lines = 1)
                 Spacer(Modifier.width(10.dp))
-                Column {
-                    Text("ClipFlow", color = MainText, fontWeight = FontWeight.Bold, fontSize = 17.sp)
-                    Text(page, color = Muted, fontSize = 10.sp)
-                }
+                Btn("", icon = Ic.Plus) { editing = Editing(Kind.IDEAS, null) }
             }
-        },
-        colors = TopAppBarDefaults.topAppBarColors(containerColor = Color(0xCC111A2E))
-    )
-}
-
-@Composable
-private fun PageContent(page: String, onNavigate: (String) -> Unit) {
-    when (page) {
-        "Beranda" -> Dashboard(onNavigate)
-        "Ide" -> EmptyWorkspace("Idea Studio", "Simpan ide sebelum terlupa.", Icons.Outlined.Lightbulb)
-        "Naskah" -> EmptyWorkspace("Script Studio", "Susun hook, isi, dan penutup naskah.", Icons.Outlined.EditNote)
-        "Jadwal" -> EmptyWorkspace("Content Planner", "Atur kalender publikasi konten.", Icons.Outlined.CalendarMonth)
-        "Koleksi" -> EmptyWorkspace("Content Library", "Ide dan naskah tersimpan akan tampil di sini.", Icons.Outlined.Collections)
-        "Auto Editor" -> EmptyWorkspace("Auto Video Editor", "Mesin pemrosesan video native sedang disiapkan.", Icons.Outlined.Movie)
-        "Performa" -> EmptyWorkspace("Analytics", "Catat dan pantau performa konten.", Icons.Outlined.Insights)
-        else -> EmptyWorkspace("Profil", "Pengaturan akun dan workspace ClipFlow.", Icons.Outlined.Person)
-    }
-}
-
-@Composable
-private fun Dashboard(onNavigate: (String) -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Card(
-            shape = RoundedCornerShape(26.dp),
-            colors = CardDefaults.cardColors(containerColor = Panel),
-            border = BorderStroke(1.dp, Stroke),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(
-                modifier = Modifier
-                    .background(Brush.linearGradient(listOf(Color(0x443B2A85), Color(0x221D6B88))))
-                    .padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+        }
+        key(model.page) {
+            LazyColumn(
+                Modifier.weight(1f).fillMaxWidth(), rememberLazyListState(),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Text("CLIPFLOW WORKSPACE", color = Cyan, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
-                Text("Mau bikin video apa hari ini?", color = MainText, fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold)
-                Text("Dari ide sampai tayang, satu alur.", color = Muted, fontSize = 13.sp)
-                Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                    Button(
-                        onClick = { onNavigate("Ide") },
-                        colors = ButtonDefaults.buttonColors(containerColor = Violet),
-                        shape = RoundedCornerShape(13.dp)
-                    ) {
-                        Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(17.dp))
-                        Spacer(Modifier.width(5.dp))
-                        Text("Catat ide")
+                item { Spacer(Modifier.height(6.dp)) }
+                page(model) { editing = it }
+                item {
+                    Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), Arrangement.SpaceBetween) {
+                        Txt("ClipFlow", 12, color = p.muted)
+                        Txt(if (model.online) "Online" else "Offline", 12, color = p.muted)
                     }
-                    OutlinedButton(
-                        onClick = { onNavigate("Naskah") },
-                        border = BorderStroke(1.dp, Stroke),
-                        shape = RoundedCornerShape(13.dp)
-                    ) { Text("Tulis naskah", color = MainText) }
                 }
             }
         }
-        Text("Ringkasan workspace", color = MainText, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            StatCard("Ide", "—", Icons.Outlined.Lightbulb, Modifier.weight(1f))
-            StatCard("Naskah", "—", Icons.Outlined.EditNote, Modifier.weight(1f))
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            StatCard("Terjadwal", "—", Icons.Outlined.CalendarMonth, Modifier.weight(1f))
-            StatCard("Selesai", "—", Icons.Outlined.CheckCircle, Modifier.weight(1f))
-        }
-        GlassPanel {
-            Text("Mulai dari sini", color = MainText, fontWeight = FontWeight.Bold)
-            QuickLink("Idea Studio", "Catat ide konten baru", Icons.Outlined.Lightbulb) { onNavigate("Ide") }
-            QuickLink("Script Studio", "Kembangkan ide jadi naskah", Icons.Outlined.EditNote) { onNavigate("Naskah") }
-            QuickLink("Content Planner", "Susun jadwal publikasi", Icons.Outlined.CalendarMonth) { onNavigate("Jadwal") }
-        }
+        TabBar(model) { more = true }
     }
-}
 
-@Composable
-private fun EmptyWorkspace(title: String, description: String, icon: ImageVector) {
-    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Text(title, color = MainText, fontSize = 23.sp, fontWeight = FontWeight.Bold)
-        Text(description, color = Muted, fontSize = 13.sp)
-        GlassPanel {
-            Surface(color = Color(0x332D235E), shape = CircleShape, modifier = Modifier.size(52.dp)) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(icon, contentDescription = null, tint = Violet, modifier = Modifier.size(26.dp))
+    editing?.let { ItemDialog(model, it) { editing = null } }
+
+    if (more) {
+        ModalBottomSheet({ more = false }, containerColor = p.surface) {
+            Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                listOf(
+                    Triple(Page.LIBRARY, Ic.Library, "Koleksi"), Triple(Page.EDITOR, Ic.Film, "Auto Editor"),
+                    Triple(Page.ANALYTICS, Ic.Chart, "Performa"), Triple(Page.SETTINGS, Ic.Settings, "Profil"),
+                ).forEach { (page, icon, label) ->
+                    val on = model.page == page
+                    Row(
+                        Modifier.fillMaxWidth().clip(CircleShape).background(if (on) p.accent.copy(alpha = 0.25f) else Color.Transparent)
+                            .clickable { more = false; model.go(page) }.heightIn(min = 50.dp).padding(horizontal = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(icon, null, Modifier.size(20.dp))
+                        Spacer(Modifier.width(12.dp))
+                        Txt(label, 14, FontWeight.SemiBold)
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Txt(if (model.guest) "Mode tamu" else model.email, 12, FontWeight.Bold, p.muted, Modifier.padding(horizontal = 14.dp))
+                Btn(if (model.guest) "Keluar dari mode tamu" else "Keluar", Modifier.fillMaxWidth(), Style.SECONDARY, Ic.Logout) {
+                    more = false
+                    model.logout()
                 }
             }
-            Text("Fondasi tampilan native", color = MainText, fontWeight = FontWeight.SemiBold)
-            Text("Halaman ini sudah memakai komponen Android native. Fitur data dan alur lengkap akan dipindahkan setelah lapisan penyimpanan dan sinkronisasi siap.", color = Muted, fontSize = 12.sp, lineHeight = 18.sp)
         }
     }
 }
 
 @Composable
-private fun StatCard(label: String, value: String, icon: ImageVector, modifier: Modifier = Modifier) {
-    Card(
-        modifier = modifier,
-        colors = CardDefaults.cardColors(containerColor = Panel),
-        border = BorderStroke(1.dp, Stroke),
-        shape = RoundedCornerShape(19.dp)
-    ) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-            Icon(icon, contentDescription = null, tint = Violet, modifier = Modifier.size(19.dp))
-            Text(value, color = MainText, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-            Text(label, color = Muted, fontSize = 11.sp)
-        }
-    }
-}
-
-@Composable
-private fun GlassPanel(content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = Panel),
-        border = BorderStroke(1.dp, Stroke),
-        shape = RoundedCornerShape(21.dp)
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(13.dp),
-            content = content
-        )
-    }
-}
-
-@Composable
-private fun QuickLink(title: String, subtitle: String, icon: ImageVector, onClick: () -> Unit) {
+private fun TabBar(model: AppViewModel, onMore: () -> Unit) {
+    val p = LocalPalette.current
+    val shape = RoundedCornerShape(34.dp)
+    val tabs: List<Triple<Page?, ImageVector, String>> = listOf(
+        Triple(Page.DASHBOARD, Ic.Home, "Beranda"), Triple(Page.IDEAS, Ic.Idea, "Ide"),
+        Triple(Page.SCRIPTS, Ic.Script, "Naskah"), Triple(Page.PLANNER, Ic.Plan, "Jadwal"), Triple(null, Ic.More, "Lainnya"),
+    )
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(vertical = 7.dp),
-        verticalAlignment = Alignment.CenterVertically
+        Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(shape).background(p.surface.copy(alpha = 0.92f))
+            .border(1.dp, p.line, shape).padding(6.dp),
     ) {
-        Surface(color = Color(0x332D235E), shape = RoundedCornerShape(12.dp), modifier = Modifier.size(40.dp)) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(icon, contentDescription = null, tint = Violet)
+        tabs.forEach { (page, icon, label) ->
+            val on = if (page == null) model.page.ordinal >= Page.LIBRARY.ordinal else model.page == page
+            Column(
+                Modifier.weight(1f).clip(RoundedCornerShape(28.dp))
+                    .background(if (on) p.accent.copy(alpha = 0.2f) else Color.Transparent)
+                    .border(1.dp, if (on) p.accent.copy(alpha = 0.4f) else Color.Transparent, RoundedCornerShape(28.dp))
+                    .clickable { if (page == null) onMore() else model.go(page) }.heightIn(min = 56.dp),
+                Arrangement.Center, Alignment.CenterHorizontally,
+            ) {
+                Icon(icon, label, Modifier.size(20.dp), if (on) p.ink else p.muted)
+                if (model.prefs.labels == "show") Txt(label, 11, FontWeight.SemiBold, if (on) p.text else p.muted, lines = 1)
             }
         }
-        Spacer(Modifier.width(11.dp))
-        Column(Modifier.weight(1f)) {
-            Text(title, color = MainText, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-            Text(subtitle, color = Muted, fontSize = 11.sp)
-        }
-        Icon(Icons.Outlined.ArrowForward, contentDescription = null, tint = Muted, modifier = Modifier.size(17.dp))
     }
 }

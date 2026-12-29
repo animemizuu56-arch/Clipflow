@@ -103,7 +103,13 @@ jobs:
           CLIPFLOW_STORE_PASSWORD: ${{ secrets.CLIPFLOW_STORE_PASSWORD }}
           CLIPFLOW_KEY_ALIAS: ${{ secrets.CLIPFLOW_KEY_ALIAS }}
           CLIPFLOW_KEY_PASSWORD: ${{ secrets.CLIPFLOW_KEY_PASSWORD }}
-        run: gradle assembleRelease
+        run: |
+          set -o pipefail
+          if ! gradle assembleRelease 2>&1 | tee build.log; then
+            # Tampilkan baris error sebagai anotasi supaya terbaca dari API.
+            grep -E "^e: |error:|What went wrong" -A2 build.log | head -40 | while IFS= read -r line; do echo "::error::$line"; done
+            exit 1
+          fi
 
       - name: Upload signed APK
         uses: actions/upload-artifact@v4
