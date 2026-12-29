@@ -289,7 +289,7 @@ document.getElementById("authForm").addEventListener("submit",async e=>{
   const say=(text,kind)=>{message.textContent=text;message.className="auth-message "+kind};
   submit.disabled=true;submit.textContent="Memproses...";
   try{
-    const result=authMode==="login"?await supabaseClient.auth.signInWithPassword({email,password}):await supabaseClient.auth.signUp({email,password,options:{emailRedirectTo:"https://clipflow-affmstudio.vercel.app/"}});
+    const result=authMode==="login"?await supabaseClient.auth.signInWithPassword({email,password}):await supabaseClient.auth.signUp({email,password,options:{emailRedirectTo:"https://clipflow-roan-five.vercel.app/"}});
     if(result.error)throw result.error;
     if(authMode==="signup"&&!result.data.session)say("Akun dibuat. Cek email untuk konfirmasi, lalu masuk.","success");
     else if(result.data.user){say("Berhasil. Menyiapkan workspace...","success");await activateUser(result.data.user)}
