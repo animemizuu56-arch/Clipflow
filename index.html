@@ -11,7 +11,25 @@
   <title>ClipFlow — Create smarter. Publish better.</title>
 </head>
 <body>
-  <div class="app-shell">
+  <section class="auth-screen" id="authScreen">
+    <div class="auth-card">
+      <a class="brand auth-brand" href="#" aria-label="ClipFlow"><span class="brand-mark">C</span><span>clip<span class="brand-light">flow</span></span></a>
+      <span class="eyebrow">YOUR CREATIVE WORKSPACE</span>
+      <h1 id="authTitle">Selamat datang kembali.</h1>
+      <p class="auth-description" id="authDescription">Masuk untuk melanjutkan workspace ClipFlow-mu.</p>
+      <form id="authForm" class="auth-form">
+        <label for="authEmail">Email</label>
+        <input id="authEmail" type="email" autocomplete="email" placeholder="nama@email.com" required>
+        <label for="authPassword">Kata sandi</label>
+        <input id="authPassword" type="password" autocomplete="current-password" minlength="8" placeholder="Minimal 8 karakter" required>
+        <button class="button primary auth-submit" id="authSubmit" type="submit">Masuk</button>
+      </form>
+      <button class="auth-toggle" id="authToggle" type="button">Belum punya akun? Daftar</button>
+      <p class="auth-message" id="authMessage" role="status" aria-live="polite"></p>
+      <p class="auth-note">Akun dan data workspace-mu dilindungi oleh Supabase Auth dan kebijakan keamanan database.</p>
+    </div>
+  </section>
+  <div class="app-shell" id="appShell" hidden>
     <aside class="sidebar" id="sidebar">
       <a class="brand" href="#" aria-label="ClipFlow beranda">
         <span class="brand-mark">C</span><span>clip<span class="brand-light">flow</span></span>
@@ -35,7 +53,7 @@
       <header class="topbar">
         <button class="mobile-menu" id="menuToggle" aria-label="Buka navigasi">☰</button>
         <div class="breadcrumb"><span>Workspace</span><b>/</b><strong id="pageCrumb">Dashboard</strong></div>
-        <div class="topbar-actions"><span class="save-status" id="saveStatus">● Tersimpan di perangkat</span><button class="icon-button" id="quickAdd" title="Tambah ide" aria-label="Tambah ide">＋</button><div class="avatar small-avatar">C</div></div>
+        <div class="topbar-actions"><span class="save-status" id="saveStatus">● Tersinkron</span><button class="icon-button" id="quickAdd" title="Tambah ide" aria-label="Tambah ide">＋</button><button class="button secondary logout-button" id="accountLogout" type="button">Keluar</button><div class="avatar small-avatar">C</div></div>
       </header>
       <div class="content" id="appContent"></div>
       <footer class="footer"><span>ClipFlow <span class="muted">v0.1 · Your creative workspace</span></span><span class="offline-indicator" id="networkStatus">● Online</span></footer>
@@ -52,6 +70,8 @@
       <div class="modal-actions"><button class="button secondary" value="cancel">Batal</button><button class="button primary" id="saveItem" value="default">Simpan</button></div>
     </form>
   </dialog>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/dist/umd/supabase.min.js"></script>
+  <script src="/supabase-client.js" defer></script>
   <script src="/app.js" defer></script>
 </body>
 </html>
