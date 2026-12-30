@@ -21,6 +21,7 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -187,6 +188,19 @@ class ClipFlowTest {
         assertEquals("Harus dua bagian bersuara: $ranges", 2, ranges.size)
         assertEquals(2.0, ranges[0].second, 0.4)
         assertEquals(5.0, ranges[1].first, 0.4)
+    }
+
+    /** Unduhan nyata dari server pembaruan, termasuk pemeriksaan keutuhan berkas. */
+    @Test
+    fun pembaruanBisaDiunduh() {
+        val updater = model.updater
+        rule.waitUntil(40_000) { !updater.busy }
+        rule.runOnUiThread { updater.check() }
+        rule.waitUntil(40_000) { !updater.busy }
+        assumeTrue("Belum ada rilis", updater.status != "Belum ada rilis yang diterbitkan.")
+        rule.runOnUiThread { updater.download() }
+        rule.waitUntil(120_000) { !updater.busy }
+        assertTrue("Unduhan gagal: ${updater.status}", updater.ready != null)
     }
 
     @Test

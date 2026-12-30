@@ -181,3 +181,53 @@ jobs:
           git add .
           git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Screenshot $GITHUB_SHA"
           git push -qf "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY" ci-screens
+
+  # Terbitkan ke server pembaruan hanya setelah build dan tes emulator lolos.
+  publish:
+    needs: [build, emulator-test]
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/editor-v2'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    concurrency: clipflow-publish
+    env:
+      BASE: https://ywntfkkkghdzkgzpswch.supabase.co
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: ClipFlow-rilis
+          path: release
+      - name: Versi lama 1.1.0 (pembanding)
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: ClipFlow-release-apk
+          path: old
+          run-id: 52681406700
+          github-token: ${{ github.token }}
+      - name: Kirim ke server pembaruan
+        run: |
+          token=$(curl -sf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=clipflow-release" | jq -r .value)
+          code=$(curl -s -o reply.json -w '%{http_code}' -X POST "$BASE/functions/v1/publish-release" \
+            -H "Authorization: Bearer $token" \
+            -F "apk=@release/ClipFlow.apk" \
+            -F "versionCode=$(jq .versionCode release/latest.json)" \
+            -F "versionName=$(jq -r .versionName release/latest.json)")
+          echo "::notice::Terbit $code $(cat reply.json)"
+          test "$code" = 200
+      - name: Periksa unduhan publik dan kecocokan dengan versi lama
+        run: |
+          public="$BASE/storage/v1/object/public/releases"
+          curl -sf "$public/latest.json?t=$RANDOM" -o latest.json
+          curl -sf "$public/ClipFlow.apk?v=$(jq .versionCode latest.json)" -o ClipFlow.apk
+          test "$(sha256sum ClipFlow.apk | cut -d' ' -f1)" = "$(jq -r .sha256 latest.json)"
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          cert() { "$tools/apksigner" verify --print-certs "$1" | grep -m1 'SHA-256 digest' | awk '{print $NF}'; }
+          badge() { "$tools/aapt" dump badging "$1" | head -1; }
+          echo "::notice::Unduhan publik cocok. $(badge ClipFlow.apk)"
+          if [ -f old/app-release.apk ]; then
+            test "$(cert ClipFlow.apk)" = "$(cert old/app-release.apk)"
+            echo "::notice::Tanda tangan sama dengan 1.1.0. Lama: $(badge old/app-release.apk)"
+          fi
