@@ -112,6 +112,13 @@ class ClipFlowTest {
         assertEquals(1.0, seconds(single { it.copy(speed = 2f) }), 0.4)
     }
 
+    /** Musik jauh lebih panjang dari video tidak boleh memperpanjang hasil. */
+    @Test
+    fun eksporMusikDipotong() {
+        val output = export(Project(name = "uji", clips = listOf(clip().copy(end = 1.0)), music = Music(asset("musik.m4a").path, "musik")))
+        assertEquals(1.0, seconds(output), 0.3)
+    }
+
     @Test
     fun eksporZoom() {
         single { it.copy(keyframes = listOf(Keyframe(0.0, 1f, 0f, 0f), Keyframe(2.0, 2f, 0.3f, 0f))) }

@@ -71,6 +71,16 @@ object Exporter {
         }
     }
 
+    private fun millis(file: String): Long {
+        val r = android.media.MediaMetadataRetriever()
+        return try {
+            r.setDataSource(file)
+            r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0
+        } finally {
+            r.release()
+        }
+    }
+
     private fun video(project: Project, clip: Clip, offset: Double, w: Int, h: Int): List<Effect> {
         val layout = if (project.fit == "pad") Presentation.LAYOUT_SCALE_TO_FIT else Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP
         // Batasi 30 fps di hasil. Penjatuh bingkai bawaan kehabisan tekstur bila digabung efek kecepatan,
@@ -157,9 +167,18 @@ object Exporter {
         }
         val sequences = mutableListOf(EditedMediaItemSequence.Builder(items).build())
         project.music?.let { music ->
-            val track = EditedMediaItem.Builder(MediaItem.fromUri(Uri.fromFile(File(music.file)))).setRemoveVideo(true)
-                .setEffects(Effects(listOf(Gain(music.volume)), emptyList())).build()
-            sequences.add(EditedMediaItemSequence.Builder(listOf(track)).setIsLooping(true).build())
+            // Musik diulang lalu dipotong sendiri, supaya hasil tidak lebih panjang dari videonya.
+            val length = withContext(Dispatchers.IO) { millis(music.file) }
+            val total = (project.duration * 1000).toLong()
+            if (length > 0) {
+                val tracks = (0 until total step length).map { at ->
+                    val media = MediaItem.Builder().setUri(Uri.fromFile(File(music.file))).setClippingConfiguration(
+                        MediaItem.ClippingConfiguration.Builder().setEndPositionMs(min(length, total - at)).build(),
+                    ).build()
+                    EditedMediaItem.Builder(media).setRemoveVideo(true).setEffects(Effects(listOf(Gain(music.volume)), emptyList())).build()
+                }
+                sequences.add(EditedMediaItemSequence.Builder(tracks).build())
+            }
         }
         val composition = Composition.Builder(sequences)
         // Campuran klip bersuara dan bisu butuh trek suara penuh.
