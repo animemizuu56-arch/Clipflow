@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Slider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -36,7 +35,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import java.io.ByteArrayOutputStream
-import kotlin.math.roundToInt
 
 private val SWATCHES = listOf("#8b5cf6", "#7c5cff", "#3b82ff", "#06b6d4", "#10b981", "#f59e0b", "#f43f5e", "#ec4899")
 
@@ -107,11 +105,16 @@ private fun StyleBox(model: AppViewModel) {
             Txt(if (open) "−" else "+", 22, color = p.ink)
         }
         if (!open) return@Glass
+        LensPlayground()
         H2("Kaca")
-        Txt("Ketebalan kaca: ${prefs.alpha}", 13)
-        Slider(prefs.alpha.toFloat(), { model.setStyle(prefs.copy(alpha = it.roundToInt())) }, valueRange = 2f..22f)
-        Txt("Kelengkungan: ${prefs.radius}", 13)
-        Slider(prefs.radius.toFloat(), { model.setStyle(prefs.copy(radius = it.roundToInt())) }, valueRange = 8f..36f)
+        val presets = listOf("Halus" to Triple(10, 4, 25), "Seimbang" to Triple(22, 7, 55), "Kuat" to Triple(36, 14, 90))
+        Seg(presets.map { it.second to it.first }, Triple(prefs.blur, prefs.alpha, prefs.shine)) {
+            model.setStyle(prefs.copy(blur = it.first, alpha = it.second, shine = it.third))
+        }
+        GlassSlider("Blur", prefs.blur, 0..40) { model.setStyle(prefs.copy(blur = it)) }
+        GlassSlider("Ketebalan kaca", prefs.alpha, 2..22) { model.setStyle(prefs.copy(alpha = it)) }
+        GlassSlider("Kilau", prefs.shine, 0..100) { model.setStyle(prefs.copy(shine = it)) }
+        GlassSlider("Kelengkungan", prefs.radius, 8..36) { model.setStyle(prefs.copy(radius = it)) }
         H2("Warna")
         SWATCHES.chunked(4).forEach { row ->
             Row(Modifier.fillMaxWidth(), Arrangement.SpaceEvenly) {
@@ -133,6 +136,8 @@ private fun StyleBox(model: AppViewModel) {
         Seg(listOf("dark" to "Gelap", "light" to "Terang", "system" to "Sistem"), prefs.theme) { model.setStyle(prefs.copy(theme = it)) }
         Txt("Latar", 12, color = p.muted)
         Seg(listOf("aurora" to "Aurora", "grid" to "Grid", "solid" to "Polos"), prefs.bg) { model.setStyle(prefs.copy(bg = it)) }
+        Txt("Animasi", 12, color = p.muted)
+        Seg(listOf("full" to "Penuh", "reduced" to "Minimal"), prefs.motion) { model.setStyle(prefs.copy(motion = it)) }
         Txt("Label menu bawah", 12, color = p.muted)
         Seg(listOf("show" to "Tampil", "hide" to "Sembunyi"), prefs.labels) { model.setStyle(prefs.copy(labels = it)) }
         Btn("Kembalikan ke bawaan", Modifier.fillMaxWidth(), Style.SECONDARY) { model.setStyle(Prefs()) }
@@ -166,7 +171,9 @@ private fun AccountCard(model: AppViewModel) {
         row("Bersihkan perangkat", "Hapus salinan di perangkat ini. Data yang sudah tersinkron tetap ada di akun.") {
             Btn("Bersihkan", style = Style.DANGER) { ask = true }
         }
-        Txt("ClipFlow ${BuildConfig.VERSION_NAME}, aplikasi Android native", 12, color = p.muted)
+        row("Pembaruan", model.updater.status.ifBlank { "Versi ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})" }) {
+            UpdateButton(model)
+        }
     }
     if (ask) Confirm("Bersihkan perangkat?", "Hapus salinan data ClipFlow di perangkat ini?", "Bersihkan", { ask = false }) {
         ask = false

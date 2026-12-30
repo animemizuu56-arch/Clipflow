@@ -64,6 +64,7 @@ fun LazyListScope.page(model: AppViewModel, edit: (Editing) -> Unit) {
         Page.ANALYTICS -> analytics(model, edit)
         Page.EDITOR -> editorPage(model)
         Page.SETTINGS -> settings(model)
+        Page.ASK -> askPage(model)
     }
 }
 
@@ -93,6 +94,13 @@ private fun Stats(vararg stats: Triple<String, String, ImageVector>) {
 
 private fun LazyListScope.dashboard(model: AppViewModel, edit: (Editing) -> Unit) {
     val space = model.space
+    if (model.updater.available) item {
+        Glass {
+            H2("Ada pembaruan")
+            Txt(model.updater.status, 13, color = LocalPalette.current.muted)
+            UpdateButton(model)
+        }
+    }
     val all = space.ideas.map { it to "Ide" } + space.scripts.map { it to "Naskah" }
     item {
         val today = todayKey()

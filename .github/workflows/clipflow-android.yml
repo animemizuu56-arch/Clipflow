@@ -111,6 +111,24 @@ jobs:
             exit 1
           fi
 
+      - name: Siapkan berkas rilis
+        run: |
+          mkdir release
+          cp android/app/build/outputs/apk/release/app-release.apk release/ClipFlow.apk
+          python3 - <<'PY'
+          import hashlib, json, os
+          apk = open("release/ClipFlow.apk", "rb").read()
+          info = {"versionCode": 100 + int(os.environ["GITHUB_RUN_NUMBER"]), "versionName": "1.1.0", "sha256": hashlib.sha256(apk).hexdigest()}
+          json.dump(info, open("release/latest.json", "w"))
+          PY
+
+      - name: Upload berkas rilis
+        uses: actions/upload-artifact@v4
+        with:
+          name: ClipFlow-rilis
+          path: release/
+          retention-days: 30
+
       - name: Upload signed APK
         uses: actions/upload-artifact@v4
         with:

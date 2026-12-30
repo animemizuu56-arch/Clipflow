@@ -44,6 +44,10 @@ data class Palette(
     val bad: Color,
     val radius: Dp,
     val backdrop: String,
+    val blur: Int,
+    val alpha: Int,
+    val shine: Int,
+    val motion: Boolean,
 )
 
 val LocalPalette = staticCompositionLocalOf<Palette> { error("Tema belum dipasang") }
@@ -97,6 +101,10 @@ fun ClipFlowTheme(prefs: Prefs, content: @Composable () -> Unit) {
         bad = if (dark) Color(0xFFFF8FA3) else Color(0xFFC22A4B),
         radius = prefs.radius.dp,
         backdrop = prefs.bg,
+        blur = prefs.blur,
+        alpha = prefs.alpha,
+        shine = prefs.shine,
+        motion = prefs.motion == "full",
     )
     val view = LocalView.current
     SideEffect {

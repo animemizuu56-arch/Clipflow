@@ -7,15 +7,18 @@
     android:viewportHeight="64">
     <path android:pathData="M16,0h32a16,16 0,0 1,16 16v32a16,16 0,0 1,-16 16h-32a16,16 0,0 1,-16 -16v-32a16,16 0,0 1,16 -16z">
         <aapt:attr name="android:fillColor">
-            <gradient android:startColor="#8B5CF6" android:endColor="#38BDF8" android:angle="135" />
+            <gradient android:startColor="#8B5CF6" android:endColor="#38BDF8" android:angle="315" />
         </aapt:attr>
     </path>
     <path
-        android:fillColor="#55FFFFFF"
+        android:fillColor="#38FFFFFF"
         android:strokeColor="#FFFFFFFF"
         android:strokeWidth="2.5"
         android:pathData="M26,13h12a7,7 0,0 1,7 7v24a7,7 0,0 1,-7 7h-12a7,7 0,0 1,-7 -7v-24a7,7 0,0 1,7 -7z" />
     <path
         android:fillColor="#FFFFFFFF"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="2"
+        android:strokeLineJoin="round"
         android:pathData="M28,25.5v13l11,-6.5z" />
 </vector>

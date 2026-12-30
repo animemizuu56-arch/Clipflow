@@ -20,6 +20,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -32,6 +34,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.shadow
+import kotlin.math.roundToInt
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -77,7 +82,9 @@ fun Glass(
     val p = LocalPalette.current
     val shape = RoundedCornerShape(radius)
     Column(
-        modifier.fillMaxWidth().clip(shape).background(p.glass).border(1.dp, p.line, shape).padding(padding),
+        modifier.fillMaxWidth().clip(shape).background(p.glass)
+            .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = if (p.dark) p.shine / 1200f else 0f), Color.Transparent)))
+            .border(1.dp, p.line, shape).glow().padding(padding),
         verticalArrangement = Arrangement.spacedBy(gap), content = content,
     )
 }
@@ -172,12 +179,44 @@ fun <T> Seg(options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit) 
 
 @Composable
 fun Picker(value: String, options: List<String>, modifier: Modifier = Modifier, onSelect: (String) -> Unit) {
+    val p = LocalPalette.current
     var open by remember { mutableStateOf(false) }
     Box(modifier) {
-        Btn("$value  ▾", Modifier.fillMaxWidth(), Style.SECONDARY) { open = true }
+        val shape = RoundedCornerShape(16.dp)
+        Row(
+            Modifier.fillMaxWidth().clip(shape).background(p.field).border(1.dp, p.line, shape)
+                .clickable { open = true }.heightIn(min = 52.dp).padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Txt(value, 14, modifier = Modifier.weight(1f))
+            Icon(Ic.Left, null, Modifier.size(18.dp).rotate(90f), p.muted)
+        }
         DropdownMenu(open, { open = false }) {
             options.forEach { option -> DropdownMenuItem({ Txt(option) }, { open = false; onSelect(option) }) }
         }
+    }
+}
+
+/** Slider tipis dengan label dan nilai, seperti di web. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun GlassSlider(label: String, value: Int, range: IntRange, suffix: String = "", onChange: (Int) -> Unit) {
+    val p = LocalPalette.current
+    Column {
+        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
+            Txt(label, 13, FontWeight.SemiBold)
+            Txt("$value$suffix", 13, color = p.muted)
+        }
+        Slider(
+            value.toFloat(), { onChange(it.roundToInt()) }, valueRange = range.first.toFloat()..range.last.toFloat(),
+            thumb = { Box(Modifier.size(22.dp).shadow(4.dp, CircleShape).background(Color.White, CircleShape).border(2.dp, p.accent, CircleShape)) },
+            track = { state ->
+                val span = state.valueRange.endInclusive - state.valueRange.start
+                Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(p.fill)) {
+                    Box(Modifier.fillMaxWidth((state.value - state.valueRange.start) / span).height(6.dp).background(p.accent))
+                }
+            },
+        )
     }
 }
 

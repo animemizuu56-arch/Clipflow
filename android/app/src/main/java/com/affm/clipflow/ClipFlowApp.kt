@@ -9,6 +9,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -40,6 +41,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -56,9 +58,10 @@ fun ClipFlowApp(model: AppViewModel) {
         val p = LocalPalette.current
         Surface(Modifier.fillMaxSize(), color = p.bg, contentColor = p.text) {
             Box(Modifier.fillMaxSize()) {
-                Backdrop()
-                Box(Modifier.fillMaxSize().systemBarsPadding().imePadding()) {
-                    if (model.active) Shell(model) else AuthScreen(model)
+                if (model.active) Box(Modifier.fillMaxSize().imePadding()) { Shell(model) }
+                else {
+                    Backdrop()
+                    Box(Modifier.fillMaxSize().systemBarsPadding().imePadding()) { AuthScreen(model) }
                 }
             }
         }
@@ -107,9 +110,10 @@ private fun Backdrop() {
 }
 
 @Composable
-fun Brand() {
+fun Brand(compact: Boolean = false) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Image(painterResource(R.drawable.clipflow_logo), null, Modifier.size(34.dp))
+        Image(painterResource(R.drawable.clipflow_logo), "ClipFlow", Modifier.size(if (compact) 40.dp else 34.dp))
+        if (compact) return@Row
         Spacer(Modifier.width(11.dp))
         Txt("ClipFlow", 20, FontWeight.ExtraBold, family = Grotesk)
     }
@@ -123,32 +127,45 @@ private fun Shell(model: AppViewModel) {
     var more by remember { mutableStateOf(false) }
     BackHandler(model.canGoBack) { model.back() }
 
-    Column(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
-        Glass(Modifier.padding(top = 8.dp), radius = 40.dp, padding = 7.dp) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Txt(model.page.title, weight = FontWeight.Bold, modifier = Modifier.padding(start = 12.dp))
-                Spacer(Modifier.weight(1f))
-                Txt(model.saveStatus, 12, color = p.cyan, lines = 1)
-                Spacer(Modifier.width(10.dp))
-                Btn("", icon = Ic.Plus) { editing = Editing(Kind.IDEAS, null) }
-            }
-        }
-        key(model.page) {
-            LazyColumn(
-                Modifier.weight(1f).fillMaxWidth(), rememberLazyListState(),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                item { Spacer(Modifier.height(6.dp)) }
-                page(model) { editing = it }
-                item {
-                    Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), Arrangement.SpaceBetween) {
-                        Txt("ClipFlow", 12, color = p.muted)
-                        Txt(if (model.online) "Online" else "Offline", 12, color = p.muted)
+    val backdrop = rememberGraphicsLayer()
+    val tabs = listOf(Ic.Home to "Beranda", Ic.Idea to "Ide", Ic.Script to "Naskah", Ic.Plan to "Jadwal", Ic.More to "Lainnya")
+    val pages = listOf(Page.DASHBOARD, Page.IDEAS, Page.SCRIPTS, Page.PLANNER)
+
+    Box(Modifier.fillMaxSize()) {
+        // Isi digulir di bawah bar kaca, jadi ikut terlihat buram di belakangnya.
+        Box(Modifier.fillMaxSize().backdropSource(backdrop)) {
+            Backdrop()
+            key(model.page) {
+                LazyColumn(
+                    Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 12.dp), rememberLazyListState(),
+                    contentPadding = PaddingValues(top = 82.dp, bottom = 92.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    page(model) { editing = it }
+                    item {
+                        Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), Arrangement.SpaceBetween) {
+                            Txt("ClipFlow", 12, color = p.muted)
+                            Txt(if (model.online) "Online" else "Offline", 12, color = p.muted)
+                        }
                     }
                 }
             }
         }
-        TabBar(model) { more = true }
+        Row(
+            Modifier.systemBarsPadding().padding(horizontal = 12.dp).padding(top = 8.dp).fillMaxWidth()
+                .frosted(backdrop, 40.dp).padding(7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Brand(compact = true)
+            Txt(model.page.title, weight = FontWeight.Bold, modifier = Modifier.padding(start = 10.dp).weight(1f), lines = 1)
+            Txt(if (model.saveStatus == "Tersimpan di perangkat") "Di perangkat" else model.saveStatus, 12, color = p.cyan, lines = 1)
+            Spacer(Modifier.width(10.dp))
+            Btn("", icon = Ic.Plus) { editing = Editing(Kind.IDEAS, null) }
+        }
+        LiquidTabBar(
+            tabs, pages.indexOf(model.page).takeIf { it >= 0 } ?: 4, model.prefs.labels == "show", backdrop,
+            Modifier.align(Alignment.BottomCenter).systemBarsPadding().padding(horizontal = 12.dp).padding(bottom = 8.dp),
+        ) { index -> if (index < pages.size) model.go(pages[index]) else more = true }
     }
 
     editing?.let { ItemDialog(model, it) { editing = null } }
@@ -158,7 +175,8 @@ private fun Shell(model: AppViewModel) {
             Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 listOf(
                     Triple(Page.LIBRARY, Ic.Library, "Koleksi"), Triple(Page.EDITOR, Ic.Film, "Auto Editor"),
-                    Triple(Page.ANALYTICS, Ic.Chart, "Performa"), Triple(Page.SETTINGS, Ic.Settings, "Profil"),
+                    Triple(Page.ANALYTICS, Ic.Chart, "Performa"), Triple(Page.ASK, Ic.Chat, "Tanya ClipFlow"),
+                    Triple(Page.SETTINGS, Ic.Settings, "Profil"),
                 ).forEach { (page, icon, label) ->
                     val on = model.page == page
                     Row(
@@ -182,30 +200,3 @@ private fun Shell(model: AppViewModel) {
     }
 }
 
-@Composable
-private fun TabBar(model: AppViewModel, onMore: () -> Unit) {
-    val p = LocalPalette.current
-    val shape = RoundedCornerShape(34.dp)
-    val tabs: List<Triple<Page?, ImageVector, String>> = listOf(
-        Triple(Page.DASHBOARD, Ic.Home, "Beranda"), Triple(Page.IDEAS, Ic.Idea, "Ide"),
-        Triple(Page.SCRIPTS, Ic.Script, "Naskah"), Triple(Page.PLANNER, Ic.Plan, "Jadwal"), Triple(null, Ic.More, "Lainnya"),
-    )
-    Row(
-        Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(shape).background(p.surface.copy(alpha = 0.92f))
-            .border(1.dp, p.line, shape).padding(6.dp),
-    ) {
-        tabs.forEach { (page, icon, label) ->
-            val on = if (page == null) model.page.ordinal >= Page.LIBRARY.ordinal else model.page == page
-            Column(
-                Modifier.weight(1f).clip(RoundedCornerShape(28.dp))
-                    .background(if (on) p.accent.copy(alpha = 0.2f) else Color.Transparent)
-                    .border(1.dp, if (on) p.accent.copy(alpha = 0.4f) else Color.Transparent, RoundedCornerShape(28.dp))
-                    .clickable { if (page == null) onMore() else model.go(page) }.heightIn(min = 56.dp),
-                Arrangement.Center, Alignment.CenterHorizontally,
-            ) {
-                Icon(icon, label, Modifier.size(20.dp), if (on) p.ink else p.muted)
-                if (model.prefs.labels == "show") Txt(label, 11, FontWeight.SemiBold, if (on) p.text else p.muted, lines = 1)
-            }
-        }
-    }
-}

@@ -20,7 +20,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.Slider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -60,6 +59,7 @@ fun LazyListScope.editorPage(model: AppViewModel) {
     }
     item { PickVideo(editor) }
     item { PresetGrid(editor) }
+    item { KeyframeBox(editor) }
     item { Options(editor) }
     item { Btn("Mulai auto edit", Modifier.fillMaxWidth(), icon = Ic.Film, enabled = editor.video != null) { editor.enqueue() } }
     item { H2("Riwayat editing", Modifier.padding(top = 12.dp)) }
@@ -119,6 +119,21 @@ private fun PresetGrid(editor: EditorState) {
 }
 
 @Composable
+private fun KeyframeBox(editor: EditorState) {
+    val p = LocalPalette.current
+    var open by rememberSaveable { mutableStateOf(false) }
+    val video = editor.video
+    Glass {
+        Row(Modifier.fillMaxWidth().clickable { open = !open }, Arrangement.SpaceBetween) {
+            Txt("Keyframe zoom dan posisi", weight = FontWeight.ExtraBold)
+            Txt(if (open) "−" else "+", 22, color = p.ink)
+        }
+        if (!open) return@Glass
+        if (video == null) Txt("Pilih video dulu.", 13, color = p.muted) else KeyframeEditor(editor, video.uri)
+    }
+}
+
+@Composable
 private fun Options(editor: EditorState) {
     val p = LocalPalette.current
     var open by rememberSaveable { mutableStateOf(false) }
@@ -142,10 +157,10 @@ private fun Options(editor: EditorState) {
         Seg(listOf(0 to "Penuh", 15 to "15 dtk", 30 to "30 dtk", 60 to "60 dtk"), s.target) { editor.settings = s.copy(target = it) }
         Txt("Musik latar (file milikmu atau berlisensi)", 12, color = p.muted)
         Btn(editor.music?.name ?: "Pilih musik", Modifier.fillMaxWidth(), Style.SECONDARY, Ic.Upload) { pick.launch(arrayOf("audio/*")) }
-        if (editor.music != null) {
+        editor.music?.let { music ->
+            MusicPreview(music.uri, s.musicVolume)
+            GlassSlider("Volume musik", s.musicVolume, 5..100, "%") { editor.settings = editor.settings.copy(musicVolume = it) }
             Link("Hapus musik") { editor.music = null }
-            Txt("Volume musik: ${s.musicVolume}%", 13)
-            Slider(s.musicVolume.toFloat(), { editor.settings = editor.settings.copy(musicVolume = it.roundToInt()) }, valueRange = 5f..100f)
         }
         Txt("Subtitle otomatis belum tersedia.", 12, color = p.muted)
     }

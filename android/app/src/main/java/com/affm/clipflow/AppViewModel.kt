@@ -22,7 +22,7 @@ import org.json.JSONObject
 
 enum class Page(val title: String) {
     DASHBOARD("Beranda"), IDEAS("Ide"), SCRIPTS("Naskah"), PLANNER("Jadwal"),
-    LIBRARY("Koleksi"), EDITOR("Auto Editor"), ANALYTICS("Performa"), SETTINGS("Profil"),
+    LIBRARY("Koleksi"), EDITOR("Auto Editor"), ANALYTICS("Performa"), SETTINGS("Profil"), ASK("Tanya ClipFlow"),
 }
 
 data class Prefs(
@@ -32,6 +32,9 @@ data class Prefs(
     val labels: String = "show",
     val alpha: Int = 7,
     val radius: Int = 24,
+    val blur: Int = 22,
+    val shine: Int = 55,
+    val motion: String = "full",
 )
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
@@ -70,6 +73,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var search by mutableStateOf("")
     var filter by mutableStateOf("")
     val editor = EditorState(this)
+    val updater = Updater(this)
+    val assistant = AssistantState()
     private val history = mutableListOf<Page>()
 
     val email get() = api.session?.email.orEmpty()
@@ -94,6 +99,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         online = network.activeNetwork != null
         network.registerDefaultNetworkCallback(networkCallback)
         if (active) open()
+        updater.check(quiet = true)
     }
 
     override fun onCleared() {
@@ -284,6 +290,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             Prefs(
                 x.optString("theme", d.theme), x.optString("accent", d.accent), x.optString("bg", d.bg),
                 x.optString("labels", d.labels), x.optInt("alpha", d.alpha), x.optInt("radius", d.radius),
+                x.optInt("blur", d.blur), x.optInt("shine", d.shine), x.optString("motion", d.motion),
             )
         }.getOrDefault(d)
     }
@@ -293,7 +300,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         store.edit().putString(
             "prefs",
             JSONObject().put("theme", next.theme).put("accent", next.accent).put("bg", next.bg)
-                .put("labels", next.labels).put("alpha", next.alpha).put("radius", next.radius).toString(),
+                .put("labels", next.labels).put("alpha", next.alpha).put("radius", next.radius)
+                .put("blur", next.blur).put("shine", next.shine).put("motion", next.motion).toString(),
         ).apply()
     }
 }

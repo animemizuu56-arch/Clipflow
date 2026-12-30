@@ -12,8 +12,9 @@ android {
         applicationId = "com.affm.clipflow"
         minSdk = 26
         targetSdk = 36
-        versionCode = 8
-        versionName = "1.0.0"
+        // Naik otomatis tiap build CI supaya bisa dipasang di atas versi lama.
+        versionCode = 100 + (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0)
+        versionName = "1.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

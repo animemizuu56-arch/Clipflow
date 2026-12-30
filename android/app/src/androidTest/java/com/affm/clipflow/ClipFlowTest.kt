@@ -4,6 +4,11 @@ import android.media.MediaMetadataRetriever
 import android.net.Uri
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -32,7 +37,9 @@ class ClipFlowTest {
     }
 
     private fun tap(text: String) {
-        rule.onAllNodesWithText(text).onLast().performClick()
+        val label = rule.onAllNodesWithContentDescription(text)
+        if (label.fetchSemanticsNodes().isNotEmpty()) label.onLast().performClick()
+        else rule.onAllNodesWithText(text).onLast().performClick()
         rule.waitForIdle()
     }
 
@@ -57,6 +64,7 @@ class ClipFlowTest {
             "Koleksi" to "Semua ide dan naskahmu.",
             "Auto Editor" to "Potong jeda dan ubah format otomatis, langsung di perangkatmu.",
             "Performa" to "Catat hasil videomu untuk melihat mana yang berhasil.",
+            "Tanya ClipFlow" to "Bagaimana pakai keyframe?",
             "Profil" to "Ketuk foto untuk menggantinya",
         ).forEach { (menu, text) ->
             tap("Lainnya")
@@ -66,6 +74,23 @@ class ClipFlowTest {
         }
         rule.onNodeWithText("Atur gaya aplikasi").performClick()
         shot("07-gaya")
+        val lens = rule.onNodeWithContentDescription("Lensa kaca, geser")
+        lens.performTouchInput { swipe(center, center + Offset(-260f, -40f), 250) }
+        rule.waitForIdle()
+        shot("07b-lensa-digeser")
+        rule.onNodeWithText("Gelap").performScrollTo().performClick()
+        shot("07c-gelap")
+        tap("Beranda")
+        shot("07d-beranda-gelap")
+        tap("Lainnya")
+        tap("Tanya ClipFlow")
+        tap("Bagaimana pakai keyframe?")
+        shot("07e-tanya")
+        tap("Lainnya")
+        tap("Profil")
+        rule.onNodeWithText("Atur gaya aplikasi").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("Terang").performScrollTo().performClick()
         tap("Lainnya")
         shot("08-lainnya")
         tap("Profil")
@@ -112,6 +137,21 @@ class ClipFlowTest {
     fun editorPotongJedaDanUbahRasio() {
         val (result, info) = edit(Settings(preset = "vlog", resolution = 480), null)
         check(result, info)
+    }
+
+    @Test
+    fun editorKeyframe() {
+        val keys = listOf(Keyframe(0.0), Keyframe(1.5, zoom = 2f, x = 0.5f, y = -0.5f), Keyframe(6.5))
+        val (result, info) = edit(Settings(preset = "vlog", resolution = 480, keyframes = keys), null)
+        check(result, info)
+    }
+
+    @Test
+    fun keyframeBergerakHalus() {
+        val keys = listOf(Keyframe(2.0, zoom = 2f, x = 1f), Keyframe(0.0))
+        assertEquals(1f, frameAt(keys, -1.0).zoom, 0.001f)
+        assertEquals(1.5f, frameAt(keys, 1.0).zoom, 0.001f)
+        assertEquals(1f, frameAt(keys, 5.0).x, 0.001f)
     }
 
     @Test

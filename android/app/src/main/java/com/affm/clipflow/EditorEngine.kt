@@ -17,6 +17,7 @@ import androidx.media3.common.audio.BaseAudioProcessor
 import androidx.media3.effect.Contrast
 import androidx.media3.effect.FrameDropEffect
 import androidx.media3.effect.HslAdjustment
+import androidx.media3.effect.MatrixTransformation
 import androidx.media3.effect.Presentation
 import androidx.media3.effect.RgbAdjustment
 import androidx.media3.effect.RgbMatrix
@@ -65,6 +66,7 @@ val PRESETS: Map<String, Preset> = linkedMapOf(
 data class Settings(
     val preset: String = "vlog", val ratio: String = "9:16", val resolution: Int = 720, val fit: String = "crop",
     val cutSilence: Boolean = true, val target: Int = 0, val musicVolume: Int = 20,
+    val keyframes: List<Keyframe> = emptyList(),
 )
 
 data class Output(val file: File, val duration: Double, val sourceDuration: Double, val segments: Int)
@@ -240,13 +242,26 @@ object EditorEngine {
         return when (ratio) { "9:16" -> res to long; "16:9" -> long to res; else -> res to res }
     }
 
-    private fun videoEffects(preset: Preset, settings: Settings, seconds: Double): List<Effect> {
+    private fun videoEffects(preset: Preset, settings: Settings, start: Double, seconds: Double): List<Effect> {
         val (w, h) = size(settings.ratio, settings.resolution)
         val layout = if (settings.fit == "pad") Presentation.LAYOUT_SCALE_TO_FIT else Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP
         val effects = mutableListOf<Effect>(FrameDropEffect.createDefaultFrameDropEffect(30f), Presentation.createForWidthAndHeight(w, h, layout))
         if (preset.saturation != 0f) effects.add(HslAdjustment.Builder().adjustSaturation(preset.saturation).build())
         if (preset.contrast != 0f) effects.add(Contrast(preset.contrast))
         if (preset.red != 1f || preset.blue != 1f) effects.add(RgbAdjustment.Builder().setRedScale(preset.red).setBlueScale(preset.blue).build())
+        if (settings.keyframes.isNotEmpty()) {
+            val keys = settings.keyframes
+            var origin = Long.MIN_VALUE
+            effects.add(MatrixTransformation { timeUs ->
+                if (origin == Long.MIN_VALUE) origin = timeUs
+                val f = frameAt(keys, start + (timeUs - origin) / 1_000_000.0)
+                // Koordinat NDC: y positif ke atas, jadi tanda y dibalik.
+                android.graphics.Matrix().apply {
+                    postScale(f.zoom, f.zoom)
+                    postTranslate(-f.x * (f.zoom - 1), f.y * (f.zoom - 1))
+                }
+            })
+        }
         val fade = min(preset.fade, seconds / 3)
         if (fade > 0) {
             var first = Long.MIN_VALUE
@@ -293,7 +308,7 @@ object EditorEngine {
         val clips = keep.map { (a, b) ->
             val edge = min(if (preset.fade > 0) preset.fade else 0.03, (b - a) / 3)
             val audio = if (info.hasAudio) listOf(SoundProcessor(boost, edge, b - a, preset.voice)) else emptyList()
-            item(video, a, b, audio, videoEffects(preset, settings, b - a))
+            item(video, a, b, audio, videoEffects(preset, settings, a, b - a))
         }
         val sequences = mutableListOf(EditedMediaItemSequence.Builder(clips).build())
         if (music != null) {

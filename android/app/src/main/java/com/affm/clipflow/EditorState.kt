@@ -72,7 +72,12 @@ class EditorState(private val model: AppViewModel) {
     fun pickVideo(uri: Uri) {
         error = ""
         val file = describe(uri)
-        if (file.size > EditorEngine.MAX_BYTES) error = "Ukuran ${mb(file.size)} melebihi batas 300 MB." else video = file
+        if (file.size > EditorEngine.MAX_BYTES) {
+            error = "Ukuran ${mb(file.size)} melebihi batas 300 MB."
+        } else {
+            video = file
+            settings = settings.copy(keyframes = emptyList())
+        }
     }
 
     fun pickMusic(uri: Uri) {
