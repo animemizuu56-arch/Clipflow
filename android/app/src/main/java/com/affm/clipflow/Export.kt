@@ -74,7 +74,16 @@ object Exporter {
 
     private fun video(project: Project, clip: Clip, offset: Double, w: Int, h: Int): List<Effect> {
         val layout = if (project.fit == "pad") Presentation.LAYOUT_SCALE_TO_FIT else Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP
-        val effects = mutableListOf<Effect>(FrameDropEffect.createDefaultFrameDropEffect(30f), Presentation.createForWidthAndHeight(w, h, layout))
+        // Batasi 30 fps di hasil. Penjatuh bingkai bawaan kehabisan tekstur bila digabung SpeedChangeEffect,
+        // jadi klip yang diubah kecepatannya memakai versi sederhana.
+        val drop = when {
+            clip.speed == 1f -> FrameDropEffect.createDefaultFrameDropEffect(30f)
+            clip.speed > 1f -> FrameDropEffect.createSimpleFrameDropEffect(30f, 30f / clip.speed)
+            else -> null
+        }
+        val effects = mutableListOf<Effect>()
+        drop?.let { effects.add(it) }
+        effects.add(Presentation.createForWidthAndHeight(w, h, layout))
         if (clip.keyframes.isNotEmpty()) {
             var origin = Long.MIN_VALUE
             effects.add(MatrixTransformation { us ->
