@@ -221,7 +221,8 @@ class ClipFlowTest {
         tool("Auto potong")
         rule.waitUntil(30_000) { model.busy.isEmpty() && model.project!!.clips.size == 2 }
         tool("Filter")
-        tap("Hitam putih")
+        tool("Hitam putih")
+        assertEquals("mono", model.project!!.clips[0].filter)
         shot("07-editor-filter")
         tap("Selesai")
         tool("Musik")

@@ -16,14 +16,13 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.common.audio.BaseAudioProcessor
-import androidx.media3.common.audio.SonicAudioProcessor
+import androidx.media3.common.audio.SpeedProvider
 import androidx.media3.effect.BitmapOverlay
 import androidx.media3.effect.FrameDropEffect
 import androidx.media3.effect.MatrixTransformation
 import androidx.media3.effect.OverlayEffect
 import androidx.media3.effect.Presentation
 import androidx.media3.effect.RgbMatrix
-import androidx.media3.effect.SpeedChangeEffect
 import androidx.media3.effect.TextureOverlay
 import androidx.media3.transformer.Composition
 import androidx.media3.transformer.EditedMediaItem
@@ -74,7 +73,7 @@ object Exporter {
 
     private fun video(project: Project, clip: Clip, offset: Double, w: Int, h: Int): List<Effect> {
         val layout = if (project.fit == "pad") Presentation.LAYOUT_SCALE_TO_FIT else Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP
-        // Batasi 30 fps di hasil. Penjatuh bingkai bawaan kehabisan tekstur bila digabung SpeedChangeEffect,
+        // Batasi 30 fps di hasil. Penjatuh bingkai bawaan kehabisan tekstur bila digabung efek kecepatan,
         // jadi klip yang diubah kecepatannya memakai versi sederhana.
         val drop = when {
             clip.speed == 1f -> FrameDropEffect.createDefaultFrameDropEffect(30f)
@@ -121,16 +120,26 @@ object Exporter {
             }
             effects.add(OverlayEffect(ImmutableList.of(overlay)))
         }
-        // Terakhir, supaya efek di atas masih membaca waktu asli klip.
-        if (clip.speed != 1f) effects.add(SpeedChangeEffect(clip.speed))
         return effects
     }
 
-    private fun audio(clip: Clip): List<AudioProcessor> {
-        val chain = mutableListOf<AudioProcessor>()
-        if (clip.speed != 1f) chain.add(SonicAudioProcessor().apply { setSpeed(clip.speed) })
-        if (clip.volume != 1f) chain.add(Gain(clip.volume))
-        return chain
+    /**
+     * Pasangan efek kecepatan: lama gambar dan suara dihitung sama, sehingga klip berikutnya
+     * mulai tepat waktu. Efek gambarnya ditaruh terakhir supaya efek lain membaca waktu asli.
+     */
+    private fun effects(project: Project, clip: Clip, offset: Double, w: Int, h: Int): Effects {
+        val picture = video(project, clip, offset, w, h).toMutableList()
+        val sound = mutableListOf<AudioProcessor>()
+        if (clip.speed != 1f) {
+            val pair = Effects.createExperimentalSpeedChangingEffect(object : SpeedProvider {
+                override fun getSpeed(timeUs: Long) = clip.speed
+                override fun getNextSpeedChangeTimeUs(timeUs: Long) = C.TIME_UNSET
+            })
+            sound.add(pair.first)
+            picture.add(pair.second)
+        }
+        if (clip.volume != 1f) sound.add(Gain(clip.volume))
+        return Effects(sound, picture)
     }
 
     suspend fun export(context: Context, project: Project, short: Int, output: File, progress: (Float) -> Unit) {
@@ -142,7 +151,7 @@ object Exporter {
             val media = MediaItem.Builder().setUri(Uri.fromFile(File(clip.file))).setClippingConfiguration(
                 MediaItem.ClippingConfiguration.Builder().setStartPositionMs((clip.start * 1000).toLong()).setEndPositionMs((clip.end * 1000).toLong()).build(),
             ).build()
-            val item = EditedMediaItem.Builder(media).setEffects(Effects(audio(clip), video(project, clip, offset, w, h))).build()
+            val item = EditedMediaItem.Builder(media).setEffects(effects(project, clip, offset, w, h)).build()
             offset += clip.duration
             item
         }

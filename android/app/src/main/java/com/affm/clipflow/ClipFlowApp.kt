@@ -140,8 +140,8 @@ private fun LazyListScope.home(model: AppViewModel) {
         val newVideo = rememberNewVideo(model, false)
         val autoCut = rememberNewVideo(model, true)
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Action(Ic.Plus, "Video baru", "Potong, teks, musik", Modifier.weight(1f), newVideo)
-            Action(Ic.Wand, "Buang jeda", "Hening dipotong otomatis", Modifier.weight(1f), autoCut)
+            Action(Ic.Plus, "Video baru", "Edit dari galeri", Modifier.weight(1f), newVideo)
+            Action(Ic.Wand, "Buang jeda", "Potong bagian hening", Modifier.weight(1f), autoCut)
         }
     }
     val older = model.projects.drop(1).take(4)
@@ -176,7 +176,7 @@ private fun Desk(model: AppViewModel, project: Project?) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Txt(project?.name ?: "Belum ada video", 16, FontWeight.Bold, lines = 1)
-                Txt(project?.let { "${clock(it.duration)}, ${it.clips.size} klip" } ?: "Pilih video untuk mulai mengedit", 13, color = Ink.muted, lines = 1)
+                Txt(project?.let { "${clock(it.duration)}, ${it.clips.size} klip" } ?: "Mulai dari sini", 13, color = Ink.muted, lines = 1)
             }
             Spacer(Modifier.width(10.dp))
             Btn(if (project == null) "Pilih video" else "Lanjutkan", icon = if (project == null) Ic.Plus else Ic.Play) {

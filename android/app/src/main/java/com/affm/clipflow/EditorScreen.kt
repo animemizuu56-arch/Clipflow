@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -72,6 +73,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -212,7 +214,7 @@ fun EditorScreen(model: AppViewModel) {
     }
 
     Box(Modifier.fillMaxSize().background(Ink.bg)) {
-        Column(Modifier.fillMaxSize().systemBarsPadding()) {
+        Column(Modifier.fillMaxSize().systemBarsPadding().imePadding()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 RoundBtn(Ic.Back, "Kembali") { model.close() }
                 Txt(project.name, 15, FontWeight.Bold, modifier = Modifier.weight(1f).padding(horizontal = 10.dp), lines = 1)
@@ -529,6 +531,7 @@ private fun ZoomPanel(project: Project, preview: Preview, clip: Clip, slide: (Pr
 @Composable
 private fun TextPanel(model: AppViewModel, project: Project, preview: Preview, slide: (Project) -> Unit, done: () -> Unit) {
     var draft by remember { mutableStateOf("") }
+    val keyboard = LocalSoftwareKeyboardController.current
     val active = project.texts.firstOrNull { preview.time >= it.start && preview.time < it.end }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedTextField(draft, { draft = it.take(120) }, Modifier.weight(1f), placeholder = { Txt("Tulis teks", 14, color = Ink.muted) })
@@ -536,6 +539,7 @@ private fun TextPanel(model: AppViewModel, project: Project, preview: Preview, s
             val from = preview.time.coerceAtMost((project.duration - 0.5).coerceAtLeast(0.0))
             model.edit(project.copy(texts = project.texts + TextItem(text = draft.trim(), start = from, end = (from + 3).coerceAtMost(project.duration))))
             draft = ""
+            keyboard?.hide()
         }
     }
     active?.let { item ->
