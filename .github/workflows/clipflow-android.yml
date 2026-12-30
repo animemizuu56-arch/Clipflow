@@ -173,7 +173,9 @@ jobs:
         run: |
           mkdir shots
           find android/app/build/outputs -name '*.png' -path '*additional_output*' -exec cp {} shots/ \;
-          ls shots/*.png >/dev/null 2>&1 || exit 0
+          # Ikutkan hasil tes mentah (jejak kegagalan lengkap) untuk diperiksa.
+          find android/app/build/outputs/androidTest-results -name '*.xml' -exec cp {} shots/ \;
+          ls shots/* >/dev/null 2>&1 || exit 0
           cd shots
           git init -q -b ci-screens
           git add .
