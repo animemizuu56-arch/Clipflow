@@ -15,3 +15,7 @@ Editor video native (Kotlin, Jetpack Compose, Media3). Semua pemrosesan terjadi 
 GitHub Actions `ClipFlow Android APK` membangun APK bertanda tangan dan menjalankan tes di emulator.
 Artefak `ClipFlow-release-apk` berisi APK; `ClipFlow-rilis` berisi APK dan `latest.json`
 untuk diunggah ke bucket Supabase `releases`.
+
+## Terbit
+Push ke `editor-v2` atau `main` yang lolos tes otomatis diterbitkan lewat Edge Function `publish-release`.
+Aplikasi terpasang menemukannya di Setelan, tombol Cek pembaruan.
