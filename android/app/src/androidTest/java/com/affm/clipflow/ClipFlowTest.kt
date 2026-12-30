@@ -53,6 +53,18 @@ class ClipFlowTest {
     }
 
     @Test
+    fun pratinjauKeyframeBergambar() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val video = Uri.fromFile(asset("jeda.mp4"))
+        for (second in listOf(0.0, 3.0)) {
+            val picture = previewFrame(context, video, second)
+            assertTrue("Tidak ada gambar pada detik $second", picture != null)
+            val colors = (1..9).map { picture!!.getPixel(picture.width * it / 10, picture.height / 2) }.toSet()
+            assertTrue("Gambar polos pada detik $second: $colors", colors.size > 2)
+        }
+    }
+
+    @Test
     fun keyframeDanMusikDiLayar() {
         val model = ViewModelProvider(rule.activity)[AppViewModel::class.java]
         val video = asset("jeda.mp4")

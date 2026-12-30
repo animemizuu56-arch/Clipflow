@@ -59,15 +59,22 @@ private fun durationOf(context: android.content.Context, uri: Uri): Double = run
     }
 }.getOrDefault(0.0)
 
-private fun frame(context: android.content.Context, uri: Uri, seconds: Double): Bitmap? = runCatching {
+/** Gambar pada detik tertentu. Sebagian decoder gagal pada satu cara, jadi ada cadangan. */
+fun previewFrame(context: android.content.Context, uri: Uri, seconds: Double): Bitmap? {
     val r = MediaMetadataRetriever()
-    try {
+    return try {
         r.setDataSource(context, uri)
-        r.getScaledFrameAtTime((seconds * 1_000_000).toLong(), MediaMetadataRetriever.OPTION_CLOSEST, 640, 640)
+        val us = (seconds * 1_000_000).toLong()
+        runCatching { r.getScaledFrameAtTime(us, MediaMetadataRetriever.OPTION_CLOSEST, 640, 640) }.getOrNull()
+            ?: runCatching { r.getFrameAtTime(us, MediaMetadataRetriever.OPTION_CLOSEST) }.getOrNull()
+            ?: runCatching { r.getFrameAtTime(us, MediaMetadataRetriever.OPTION_CLOSEST_SYNC) }.getOrNull()
+    } catch (e: Exception) {
+        android.util.Log.w("ClipFlow", "Pratinjau", e)
+        null
     } finally {
         r.release()
     }
-}.getOrNull()
+}
 
 /** Atur zoom dan posisi per waktu. Cubit untuk zoom, geser gambar untuk memindahkan. */
 @Composable
@@ -81,7 +88,7 @@ fun KeyframeEditor(editor: EditorState, uri: Uri) {
     var picture by remember(uri) { mutableStateOf<Bitmap?>(null) }
     LaunchedEffect(uri, time) {
         delay(60)
-        picture = withContext(Dispatchers.IO) { frame(context, uri, time.toDouble()) }
+        picture = withContext(Dispatchers.IO) { previewFrame(context, uri, time.toDouble()) }
     }
     if (duration <= 0) return
     val now = frameAt(keys, time.toDouble())
@@ -114,6 +121,7 @@ fun KeyframeEditor(editor: EditorState, uri: Uri) {
                     }
                 },
         ) {
+            if (picture == null) Txt("Memuat pratinjau...", 12, color = Color.White, modifier = Modifier.align(Alignment.Center))
             picture?.let {
                 Image(
                     it.asImageBitmap(), null,
