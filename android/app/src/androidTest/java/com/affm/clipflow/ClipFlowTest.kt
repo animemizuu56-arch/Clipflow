@@ -290,7 +290,7 @@ class ClipFlowTest {
     fun editorKeyframeJjTeksDanLacak() {
         buka()
         tool("Keyframe")
-        tap("Tambah titik")
+        tool("Tambah titik")
         assertEquals(1, model.project!!.clips[0].keyframes.size)
         shot("11-keyframe")
         tap("Selesai")
@@ -298,7 +298,7 @@ class ClipFlowTest {
         tool("Teks")
         rule.onNode(hasSetTextAction()).performTextInput("Ikuti")
         tap("Tambah")
-        tap("Gaya 3D")
+        tool("Gaya 3D")
         tap("Selesai")
         val before = model.project!!.texts.single()
         rule.onNodeWithContentDescription("Layar").performTouchInput {
@@ -318,9 +318,9 @@ class ClipFlowTest {
         rule.waitUntil(20_000) { picked != null }
         rule.runOnUiThread { model.edit(model.project!!.copy(music = picked)) }
         tool("JJ")
-        tap("Tandai di sini")
+        tool("Tandai di sini")
         assertEquals(1, model.project!!.beats.size)
-        tap("Cari ketukan dari musik")
+        tool("Cari ketukan dari musik")
         rule.waitUntil(30_000) { model.busy.isEmpty() }
         shot("13-jj")
         tap("Selesai")
