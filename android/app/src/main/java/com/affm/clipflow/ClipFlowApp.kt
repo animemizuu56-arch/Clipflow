@@ -12,6 +12,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.add
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsBottomHeight
+import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -151,6 +157,12 @@ private fun Shell(model: AppViewModel) {
                 }
             }
         }
+        // Isi memudar di tepi layar supaya tidak mengintip di sekitar bar.
+        Box(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars.add(WindowInsets(top = 40.dp)))
+            .background(Brush.verticalGradient(0f to p.bg, 0.7f to p.bg.copy(alpha = 0.9f), 1f to Color.Transparent)))
+        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+            .windowInsetsBottomHeight(WindowInsets.navigationBars.add(WindowInsets(bottom = 56.dp)))
+            .background(Brush.verticalGradient(0f to Color.Transparent, 0.45f to p.bg.copy(alpha = 0.92f), 1f to p.bg)))
         Row(
             Modifier.systemBarsPadding().padding(horizontal = 12.dp).padding(top = 8.dp).fillMaxWidth()
                 .frosted(backdrop, 40.dp).padding(7.dp),

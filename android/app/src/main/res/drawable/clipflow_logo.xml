@@ -7,7 +7,7 @@
     android:viewportHeight="64">
     <path android:pathData="M16,0h32a16,16 0,0 1,16 16v32a16,16 0,0 1,-16 16h-32a16,16 0,0 1,-16 -16v-32a16,16 0,0 1,16 -16z">
         <aapt:attr name="android:fillColor">
-            <gradient android:startColor="#8B5CF6" android:endColor="#38BDF8" android:angle="315" />
+            <gradient android:startColor="#8B5CF6" android:endColor="#38BDF8" android:startX="0" android:startY="0" android:endX="64" android:endY="64" android:type="linear" />
         </aapt:attr>
     </path>
     <path

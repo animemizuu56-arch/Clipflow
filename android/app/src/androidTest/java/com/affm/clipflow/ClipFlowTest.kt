@@ -5,7 +5,11 @@ import android.net.Uri
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onAllNodesWithContentDescription
-import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.swipeUp
+import androidx.lifecycle.ViewModelProvider
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.geometry.Offset
@@ -43,6 +47,39 @@ class ClipFlowTest {
         rule.waitForIdle()
     }
 
+    private fun scrollTo(text: String) {
+        rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(text))
+        rule.waitForIdle()
+    }
+
+    @Test
+    fun keyframeDanMusikDiLayar() {
+        val model = ViewModelProvider(rule.activity)[AppViewModel::class.java]
+        val video = asset("jeda.mp4")
+        val music = asset("musik.m4a")
+        rule.runOnUiThread {
+            if (!model.active) model.startGuest()
+            model.go(Page.EDITOR)
+            model.editor.pickVideo(Uri.fromFile(video))
+            model.editor.pickMusic(Uri.fromFile(music))
+        }
+        rule.waitForIdle()
+        scrollTo("Keyframe zoom dan posisi")
+        tap("Keyframe zoom dan posisi")
+        Thread.sleep(1500)
+        scrollTo("Pengaturan lain")
+        shot("10-keyframe")
+        rule.onNode(hasScrollToNodeAction()).performTouchInput { swipeUp(startY = height * 0.7f, endY = height * 0.3f) }
+        shot("10b-keyframe-bawah")
+        scrollTo("Pengaturan lain")
+        tap("Pengaturan lain")
+        rule.onNode(hasScrollToNodeAction()).performTouchInput { swipeUp() }
+        rule.onNode(hasScrollToNodeAction()).performTouchInput { swipeUp(startY = height * 0.7f, endY = height * 0.45f) }
+        shot("11-musik")
+        tap("Dengar")
+        shows("Jeda")
+    }
+
     private fun shows(text: String) = assertTrue("Tidak tampil: $text", rule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty())
 
     @Test
@@ -78,7 +115,8 @@ class ClipFlowTest {
         lens.performTouchInput { swipe(center, center + Offset(-260f, -40f), 250) }
         rule.waitForIdle()
         shot("07b-lensa-digeser")
-        rule.onNodeWithText("Gelap").performScrollTo().performClick()
+        scrollTo("Label menu bawah")
+        rule.onNodeWithText("Gelap").performClick()
         shot("07c-gelap")
         tap("Beranda")
         shot("07d-beranda-gelap")
@@ -90,7 +128,8 @@ class ClipFlowTest {
         tap("Profil")
         rule.onNodeWithText("Atur gaya aplikasi").performClick()
         rule.waitForIdle()
-        rule.onNodeWithText("Terang").performScrollTo().performClick()
+        scrollTo("Label menu bawah")
+        rule.onNodeWithText("Terang").performClick()
         tap("Lainnya")
         shot("08-lainnya")
         tap("Profil")
