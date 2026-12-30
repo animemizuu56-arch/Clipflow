@@ -3,18 +3,12 @@ package com.affm.clipflow
 import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.graphics.Paint
-import android.graphics.Typeface
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import android.provider.OpenableColumns
-import android.text.Layout
-import android.text.StaticLayout
-import android.text.TextPaint
 import android.util.LruCache
 import java.io.File
 import kotlinx.coroutines.Dispatchers
@@ -129,23 +123,3 @@ object Thumbs {
     }
 }
 
-/** Gambar teks pada bingkai transparan; hasil yang sama dipakai pratinjau dan ekspor. */
-fun drawTexts(texts: List<TextItem>, width: Int, height: Int): Bitmap {
-    val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-    val canvas = Canvas(bitmap)
-    texts.forEach { item ->
-        val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            textSize = item.size * width
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            color = item.color.toInt()
-            setShadowLayer(textSize * 0.14f, 0f, textSize * 0.05f, 0xCC000000.toInt())
-        }
-        val box = (width * 0.9f).toInt()
-        val layout = StaticLayout.Builder.obtain(item.text, 0, item.text.length, paint, box).setAlignment(Layout.Alignment.ALIGN_CENTER).build()
-        canvas.save()
-        canvas.translate((width - box) / 2f, item.y * height - layout.height / 2f)
-        layout.draw(canvas)
-        canvas.restore()
-    }
-    return bitmap
-}

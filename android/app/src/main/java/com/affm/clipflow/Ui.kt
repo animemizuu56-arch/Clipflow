@@ -1,6 +1,15 @@
 package com.affm.clipflow
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.composed
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -52,6 +61,16 @@ fun Txt(
     maxLines = lines, overflow = TextOverflow.Ellipsis, textAlign = align, lineHeight = (size * 1.35f).sp,
 )
 
+/** Tombol sedikit mengempis saat ditekan lalu memantul kembali. */
+fun Modifier.bounce(touch: MutableInteractionSource): Modifier = composed {
+    val pressed by touch.collectIsPressedAsState()
+    val scale = animateFloatAsState(if (pressed) 0.93f else 1f, spring(dampingRatio = 0.45f, stiffness = 600f), label = "tekan")
+    graphicsLayer {
+        scaleX = scale.value
+        scaleY = scale.value
+    }
+}
+
 @Composable
 fun Title(text: String) = Txt(text, 26, FontWeight.ExtraBold)
 
@@ -81,8 +100,9 @@ fun Btn(
 ) {
     val back = if (style == Style.PRIMARY) Ink.accent else Ink.raised
     val color = when (style) { Style.PRIMARY -> Color.White; Style.DANGER -> Ink.bad; else -> Ink.text }
+    val touch = remember { MutableInteractionSource() }
     Row(
-        modifier.clip(RoundedCornerShape(13.dp)).background(back.copy(alpha = if (enabled) 1f else 0.4f)).clickable(enabled = enabled, onClick = onClick)
+        modifier.bounce(touch).clip(RoundedCornerShape(13.dp)).background(back.copy(alpha = if (enabled) 1f else 0.4f)).clickable(touch, LocalIndication.current, enabled = enabled, onClick = onClick)
             .heightIn(min = 48.dp).padding(horizontal = 20.dp),
         Arrangement.Center, Alignment.CenterVertically,
     ) {
@@ -96,8 +116,9 @@ fun Btn(
 
 @Composable
 fun RoundBtn(icon: ImageVector, label: String, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
+    val touch = remember { MutableInteractionSource() }
     Box(
-        modifier.size(42.dp).clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha = 0.08f)).clickable(enabled = enabled, onClick = onClick)
+        modifier.size(42.dp).bounce(touch).clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha = 0.08f)).clickable(touch, LocalIndication.current, enabled = enabled, onClick = onClick)
             .semantics { contentDescription = label },
         Alignment.Center,
     ) { Icon(icon, null, Modifier.size(21.dp), if (enabled) Ink.text else Ink.muted.copy(alpha = 0.4f)) }

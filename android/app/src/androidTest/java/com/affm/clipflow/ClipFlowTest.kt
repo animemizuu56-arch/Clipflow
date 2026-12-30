@@ -11,6 +11,8 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipe
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.lifecycle.ViewModelProvider
@@ -201,6 +203,129 @@ class ClipFlowTest {
         rule.runOnUiThread { updater.download() }
         rule.waitUntil(120_000) { !updater.busy }
         assertTrue("Unduhan gagal: ${updater.status}", updater.ready != null)
+    }
+
+    @Test
+    fun ketukanDanPelacak() {
+        val peaks = FloatArray(400) { if (it % 50 == 20) 0.8f else 0.05f }
+        val beats = findBeats(peaks)
+        assertEquals("$beats", 8, beats.size)
+        assertEquals(0.2, beats[0], 0.02)
+        assertEquals(16, loopBeats(beats, 4.0, 8.0).size)
+
+        fun frame(px: Int, py: Int) = Gray(160, 120, IntArray(160 * 120) { i ->
+            val x = i % 160 - px
+            val y = i / 160 - py
+            if (x in -9..9 && y in -9..9) 120 + ((x + 9) * 7 + (y + 9) * 13) % 130 else 30
+        })
+        val tracker = Tracker(frame(40, 50), 40f / 160, 50f / 120)
+        for (step in 1..20) tracker.next(frame(40 + step * 4, 50 + step))
+        assertEquals(120f, tracker.x, 4f)
+        assertEquals(70f, tracker.y, 4f)
+    }
+
+    @Test
+    fun pemetaanBolakBalik() {
+        for (turn in listOf(0, 90, 180, 270)) for (mirror in listOf(false, true)) {
+            val c = clip().copy(turn = turn, mirror = mirror, keyframes = listOf(Keyframe(0.0, 1.5f, 0.2f, -0.3f)))
+            val mapping = Mapping(Project(name = "uji", clips = listOf(c)), c)
+            val (x, y) = mapping.toFrame(0.3f, 0.7f, 1.0)
+            val (u, v) = mapping.toVideo(x, y, 1.0)
+            assertEquals("$turn $mirror", 0.3f, u, 0.001f)
+            assertEquals("$turn $mirror", 0.7f, v, 0.001f)
+        }
+    }
+
+    private fun brightness(file: File, second: Double): Int {
+        val r = MediaMetadataRetriever()
+        try {
+            r.setDataSource(file.path)
+            val frame = r.getFrameAtTime((second * 1_000_000).toLong(), MediaMetadataRetriever.OPTION_CLOSEST)!!
+            var total = 0L
+            var count = 0
+            for (x in 0 until frame.width step 8) for (y in 0 until frame.height step 8) {
+                val p = frame.getPixel(x, y)
+                total += android.graphics.Color.red(p) + android.graphics.Color.green(p) + android.graphics.Color.blue(p)
+                count += 3
+            }
+            return (total / count).toInt()
+        } finally {
+            r.release()
+        }
+    }
+
+    /** Kilat harus muncul tepat di ketukan pada hasil ekspor. */
+    @Test
+    fun eksporKilatDiKetukan() {
+        val output = export(Project(name = "uji", ratio = "16:9", clips = listOf(clip().copy(end = 2.0)), jj = "kilat", beats = listOf(1.0)))
+        val before = brightness(output, 0.5)
+        val on = brightness(output, 1.03)
+        assertTrue("Kilat tidak terlihat: $before -> $on", on > before + 50)
+    }
+
+    @Test
+    fun eksporFiturBaru() {
+        val photo = File(context.cacheDir, "stiker.png")
+        android.graphics.Bitmap.createBitmap(64, 64, android.graphics.Bitmap.Config.ARGB_8888).also { it.eraseColor(-65536) }
+            .compress(android.graphics.Bitmap.CompressFormat.PNG, 100, photo.outputStream())
+        val first = clip().copy(end = 2.0, turn = 90, mirror = true, brightness = 0.2f, contrast = 0.3f, saturation = -0.5f,
+            keyframes = listOf(Keyframe(0.0), Keyframe(1.5, 1.8f, 0.3f, 0f, 20f, "pantul")))
+        val second = clip().copy(start = 5.0, speed = 2f, transition = "zoom")
+        val project = Project(
+            name = "uji", clips = listOf(first, second), jj = "campur", beats = listOf(0.3, 0.8, 1.3, 2.3),
+            texts = listOf(
+                TextItem(text = "3D", start = 0.0, end = 2.0, depth = true, motion = "ketukan"),
+                TextItem(text = "Stiker", image = photo.path, start = 0.5, end = 2.5, track = listOf(TrackPoint(0.5, 0.2f, 0.2f), TrackPoint(2.5, 0.8f, 0.8f, 1.5f))),
+            ),
+            music = Music(asset("musik.m4a").path, "musik"), musicFade = true,
+        )
+        assertEquals(project.duration, seconds(export(project)), 0.5)
+        val store = Store(context)
+        store.save(project)
+        assertEquals(project, store.load().first { it.id == project.id })
+        store.delete(project.id)
+    }
+
+    @Test
+    fun editorKeyframeJjTeksDanLacak() {
+        buka()
+        tool("Keyframe")
+        tap("Tambah titik")
+        assertEquals(1, model.project!!.clips[0].keyframes.size)
+        shot("11-keyframe")
+        tap("Selesai")
+
+        tool("Teks")
+        rule.onNode(hasSetTextAction()).performTextInput("Ikuti")
+        tap("Tambah")
+        tap("Gaya 3D")
+        tap("Selesai")
+        val before = model.project!!.texts.single()
+        rule.onNodeWithContentDescription("Layar").performTouchInput {
+            swipe(Offset(width * 0.5f, height * 0.75f), Offset(width * 0.3f, height * 0.4f), 300)
+        }
+        rule.waitForIdle()
+        assertTrue("Teks tidak ikut digeser", model.project!!.texts.single().x < before.x - 0.05f)
+        shot("12-teks-3d")
+
+        rule.runOnUiThread { model.track(before.id, 0.5f, 0.5f, 0.0) }
+        rule.waitUntil(60_000) { model.busy.isEmpty() }
+        assertTrue("Tidak ada jalur lacak", model.project!!.texts.single().track.size > 5)
+
+        val music = Uri.fromFile(asset("musik.m4a"))
+        var picked: Music? = null
+        rule.runOnUiThread { model.addMusic(music) { picked = it } }
+        rule.waitUntil(20_000) { picked != null }
+        rule.runOnUiThread { model.edit(model.project!!.copy(music = picked)) }
+        tool("JJ")
+        tap("Tandai di sini")
+        assertEquals(1, model.project!!.beats.size)
+        tap("Cari ketukan dari musik")
+        rule.waitUntil(30_000) { model.busy.isEmpty() }
+        shot("13-jj")
+        tap("Selesai")
+        tool("Atur warna")
+        shot("14-atur-warna")
     }
 
     @Test

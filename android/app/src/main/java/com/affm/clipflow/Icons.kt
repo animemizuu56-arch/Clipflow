@@ -62,4 +62,9 @@ object Ic {
     val Share by lazy { icon("share", "M4 12v8h16v-8 M16 6l-4-4-4 4 M12 2v13") }
     val ArrowLeft by lazy { icon("arrowleft", "M19 12H5 M12 19l-7-7 7-7") }
     val ArrowRight by lazy { icon("arrowright", "M5 12h14 M12 5l7 7-7 7") }
+    val Bolt by lazy { icon("bolt", "M13 2L4 14h7l-1 8 9-12h-7z") }
+    val Sliders by lazy { icon("sliders", "M4 6h9 M17 6h3 M15 4v4 M4 12h3 M11 12h9 M9 10v4 M4 18h11 M19 18h1 M17 16v4") }
+    val Rotate by lazy { icon("rotate", "M21 12a9 9 0 1 1-3-6.7 M21 4v5h-5") }
+    val Blend by lazy { icon("blend", "M4 4h10v10H4z M10 10h10v10H10z") }
+    val Picture by lazy { icon("picture", "M4 4h16v16H4z M4 16l5-5 4 4 3-3 4 4 M15 8h.01") }
 }

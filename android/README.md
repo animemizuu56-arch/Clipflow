@@ -7,6 +7,8 @@ Editor video native (Kotlin, Jetpack Compose, Media3). Semua pemrosesan terjadi 
 - Garis waktu: geser, pisah, pangkas, urutkan, gandakan, hapus, tambah klip, urungkan/ulangi.
 - Buang jeda hening otomatis (berdasarkan volume suara).
 - Kecepatan 0,5x sampai 3x, volume per klip, filter warna, zoom bertitik (keyframe).
+- Efek jedag-jedug mengikuti ketukan, transisi, atur warna, putar dan cermin.
+- Teks dan stiker: digeser/dicubit di layar, gaya 3D, mengikuti benda (pelacakan 2D).
 - Teks, musik (bisa didengar dulu), ukuran 9:16, 4:5, 1:1, 16:9.
 - Ekspor MP4 480p, 720p, 1080p ke galeri, lalu bagikan.
 - Pembaruan dari dalam aplikasi.

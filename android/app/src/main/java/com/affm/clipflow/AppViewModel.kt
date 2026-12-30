@@ -16,6 +16,8 @@ import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
+import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -195,6 +197,113 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun autoCut(clipId: String) {
         if (busy.isEmpty()) viewModelScope.launch { cut(clipId) }
+    }
+
+    /** Cari ketukan dari musik; tanpa musik, dari suara video. */
+    fun detectBeats() {
+        val current = project ?: return
+        if (busy.isNotEmpty()) return
+        busy = "Mencari ketukan..."
+        viewModelScope.launch {
+            val beats = runCatching {
+                val music = current.music
+                if (music != null) {
+                    val length = withContext(Dispatchers.IO) { Exporter.lengthOf(music.file) }
+                    // Disiapkan sampai 5 menit supaya video yang ditambah panjang tetap dapat ketukan.
+                    Exporter.beats(music.file, length)?.let { loopBeats(it, length, maxOf(current.duration, 300.0)) }
+                } else {
+                    current.clips.flatMapIndexed { i, c ->
+                        Exporter.beats(c.file, c.length).orEmpty().filter { it >= c.start && it < c.end }
+                            .map { current.startOf(i) + (it - c.start) / c.speed }
+                    }
+                }
+            }.getOrNull().orEmpty()
+            busy = ""
+            val now = project?.takeIf { it.id == current.id } ?: return@launch
+            if (beats.isEmpty()) toast("Ketukan tidak terbaca. Tambahkan sendiri dengan tombol Tandai.")
+            else edit(now.copy(beats = beats, jj = if (now.jj == "mati") "campur" else now.jj))
+        }
+    }
+
+    fun addPhoto(uri: Uri, at: Double) {
+        val id = project?.id ?: return
+        viewModelScope.launch {
+            val file = runCatching { withContext(Dispatchers.IO) { store.copy(id, uri) } }.getOrNull()
+            val now = project?.takeIf { it.id == id } ?: return@launch
+            if (file == null || withContext(Dispatchers.IO) { android.graphics.BitmapFactory.decodeFile(file.path) } == null) {
+                toast("Foto tidak bisa dibuka.")
+                return@launch
+            }
+            val from = at.coerceAtMost((now.duration - 0.5).coerceAtLeast(0.0))
+            edit(now.copy(texts = now.texts + TextItem(text = "Stiker", image = file.path, start = from, end = (from + 3).coerceAtMost(now.duration), y = 0.5f)))
+        }
+    }
+
+    /** Tempelkan teks/stiker pada benda yang diketuk (fx, fy pada bingkai), lalu ikuti gerakannya. */
+    fun track(itemId: String, fx: Float, fy: Float, at: Double) {
+        val current = project ?: return
+        val item = current.texts.firstOrNull { it.id == itemId } ?: return
+        if (busy.isNotEmpty()) return
+        busy = "Melacak gerakan..."
+        viewModelScope.launch {
+            val index = current.locate(at).first
+            val path = runCatching { follow(current, index, fx, fy, at, minOf(item.end, at + 15)) }.getOrNull().orEmpty()
+            busy = ""
+            val now = project?.takeIf { it.id == current.id } ?: return@launch
+            if (path.size < 2) {
+                toast("Tidak bisa melacak di titik itu. Coba benda yang lebih jelas.")
+                return@launch
+            }
+            edit(now.copy(texts = now.texts.map { if (it.id == itemId) it.copy(track = path, x = 0.5f, y = 0.42f, start = at) else it }))
+            toast("Teks mengikuti benda selama ${"%.1f".format(path.last().time - at)} detik.")
+        }
+    }
+
+    private suspend fun follow(project: Project, index: Int, fx: Float, fy: Float, from: Double, until: Double): List<TrackPoint> =
+        withContext(Dispatchers.Default) {
+            val clip = project.clips[index]
+            val begin = project.startOf(index)
+            val last = minOf(until, begin + clip.duration)
+            val mapping = Mapping(project, clip)
+            val reader = android.media.MediaMetadataRetriever()
+            try {
+                reader.setDataSource(clip.file)
+                fun source(t: Double) = clip.start + (t - begin) * clip.speed
+                fun frame(t: Double): Gray? {
+                    val us = (source(t) * 1_000_000).toLong()
+                    val option = android.media.MediaMetadataRetriever.OPTION_CLOSEST
+                    val bitmap = if (android.os.Build.VERSION.SDK_INT >= 27) reader.getScaledFrameAtTime(us, option, 240, 240) else reader.getFrameAtTime(us, option)
+                    return bitmap?.let { grayOf(it) }
+                }
+                val first = frame(from) ?: return@withContext emptyList()
+                val (u, v) = mapping.toVideo(fx, fy, source(from))
+                val tracker = Tracker(first, u.coerceIn(0f, 1f), v.coerceIn(0f, 1f))
+                val points = mutableListOf(mapping.toFrame(u, v, source(from)).let { TrackPoint(from, it.first, it.second) })
+                var t = from + 0.1
+                while (t < last) {
+                    coroutineContext.ensureActive()
+                    val next = frame(t) ?: break
+                    tracker.next(next)
+                    val (x, y) = mapping.toFrame(tracker.x / next.width, tracker.y / next.height, source(t))
+                    points.add(TrackPoint(t, x, y, tracker.size))
+                    t += 0.1
+                }
+                points
+            } finally {
+                reader.release()
+            }
+        }
+
+    private fun grayOf(source: android.graphics.Bitmap): Gray {
+        val scale = 200f / maxOf(source.width, source.height)
+        val small = android.graphics.Bitmap.createScaledBitmap(source, (source.width * scale).toInt().coerceAtLeast(16), (source.height * scale).toInt().coerceAtLeast(16), true)
+        val pixels = IntArray(small.width * small.height)
+        small.getPixels(pixels, 0, small.width, 0, 0, small.width, small.height)
+        for (i in pixels.indices) {
+            val p = pixels[i]
+            pixels[i] = ((p shr 16 and 255) * 54 + (p shr 8 and 255) * 183 + (p and 255) * 19) shr 8
+        }
+        return Gray(small.width, small.height, pixels)
     }
 
     fun rename(target: Project, name: String) {

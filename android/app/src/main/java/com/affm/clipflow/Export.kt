@@ -23,6 +23,7 @@ import androidx.media3.effect.MatrixTransformation
 import androidx.media3.effect.OverlayEffect
 import androidx.media3.effect.Presentation
 import androidx.media3.effect.RgbMatrix
+import androidx.media3.effect.ScaleAndRotateTransformation
 import androidx.media3.effect.TextureOverlay
 import androidx.media3.transformer.Composition
 import androidx.media3.transformer.EditedMediaItem
@@ -81,7 +82,8 @@ object Exporter {
         }
     }
 
-    private fun video(project: Project, clip: Clip, offset: Double, w: Int, h: Int): List<Effect> {
+    private fun video(project: Project, index: Int, offset: Double, w: Int, h: Int): List<Effect> {
+        val clip = project.clips[index]
         val layout = if (project.fit == "pad") Presentation.LAYOUT_SCALE_TO_FIT else Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP
         // Batasi 30 fps di hasil. Penjatuh bingkai bawaan kehabisan tekstur bila digabung efek kecepatan,
         // jadi klip yang diubah kecepatannya memakai versi sederhana.
@@ -92,40 +94,66 @@ object Exporter {
         }
         val effects = mutableListOf<Effect>()
         drop?.let { effects.add(it) }
+        if (clip.turn != 0 || clip.mirror) {
+            // Media3 memutar berlawanan jarum jam.
+            effects.add(ScaleAndRotateTransformation.Builder().setScale(if (clip.mirror) -1f else 1f, 1f).setRotationDegrees(((360 - clip.turn) % 360).toFloat()).build())
+        }
         effects.add(Presentation.createForWidthAndHeight(w, h, layout))
-        if (clip.keyframes.isNotEmpty()) {
+
+        /** Waktu di hasil akhir dari cap waktu bingkai (dihitung sebelum efek kecepatan). */
+        fun clock(): (Long) -> Double {
             var origin = Long.MIN_VALUE
-            effects.add(MatrixTransformation { us ->
+            return { us ->
                 if (origin == Long.MIN_VALUE) origin = us
-                val f = frameAt(clip.keyframes, clip.start + (us - origin) / 1_000_000.0)
-                // Koordinat NDC: y positif ke atas.
+                offset + (us - origin) / 1_000_000.0 / clip.speed
+            }
+        }
+        fun look(t: Double) = lookAt(project, index, t, clip.start + (t - offset) * clip.speed)
+
+        val joined = clip.transition != "tidak" || project.clips.getOrNull(index + 1)?.transition.let { it != null && it != "tidak" }
+        val moving = clip.keyframes.isNotEmpty() || project.jj != "mati" || joined
+        if (moving) {
+            val time = clock()
+            val aspect = w.toFloat() / h
+            effects.add(MatrixTransformation { us ->
+                val f = look(time(us))
+                // Koordinat NDC: y positif ke atas. Putar dalam perbandingan bingkai supaya tidak gepeng.
                 android.graphics.Matrix().apply {
+                    postScale(aspect, 1f)
+                    postRotate(-f.rotation)
+                    postScale(1 / aspect, 1f)
                     postScale(f.zoom, f.zoom)
                     postTranslate(-f.x * (f.zoom - 1), f.y * (f.zoom - 1))
                 }
             })
         }
-        if (clip.filter != "asli") {
-            val m = FILTERS.getValue(clip.filter).matrix()
-            // RgbMatrix memakai urutan kolom.
-            val gl = floatArrayOf(m[0], m[3], m[6], 0f, m[1], m[4], m[7], 0f, m[2], m[5], m[8], 0f, 0f, 0f, 0f, 1f)
-            effects.add(RgbMatrix { _, _ -> gl })
+        val colored = clip.filter != "asli" || clip.brightness != 0f || clip.contrast != 0f || clip.saturation != 0f
+        if (colored || project.jj != "mati" || joined) {
+            val time = clock()
+            effects.add(RgbMatrix { us, _ ->
+                val (m, o) = colorOf(clip, look(time(us)))
+                // Urutan kolom; kolom keempat adalah geseran terang.
+                floatArrayOf(m[0], m[3], m[6], 0f, m[1], m[4], m[7], 0f, m[2], m[5], m[8], 0f, o, o, o, 1f)
+            })
         }
         if (project.texts.any { it.start < offset + clip.duration && it.end > offset }) {
+            val time = clock()
             val overlay: TextureOverlay = object : BitmapOverlay() {
-                private var origin = Long.MIN_VALUE
-                private var shown: List<String>? = null
-                private var bitmap: Bitmap? = null
+                private val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                private val canvas = android.graphics.Canvas(bitmap)
+                private var shown: Any? = null
                 override fun getBitmap(presentationTimeUs: Long): Bitmap {
-                    if (origin == Long.MIN_VALUE) origin = presentationTimeUs
-                    val t = offset + (presentationTimeUs - origin) / 1_000_000.0 / clip.speed
+                    val t = time(presentationTimeUs)
                     val visible = project.texts.filter { t >= it.start && t < it.end }
-                    val ids = visible.map { it.id }
-                    if (ids != shown) {
-                        shown = ids
-                        bitmap = drawTexts(visible, w, h)
+                    // Gambar ulang hanya bila ada yang berubah.
+                    val still = visible.all { it.motion == "diam" && it.track.isEmpty() && !it.depth }
+                    val state: Any = if (still) visible.map { it.id } else t
+                    if (state != shown) {
+                        shown = state
+                        bitmap.eraseColor(0)
+                        paintTexts(canvas, project, w, h, t)
                     }
-                    return bitmap!!
+                    return bitmap
                 }
             }
             effects.add(OverlayEffect(ImmutableList.of(overlay)))
@@ -137,8 +165,9 @@ object Exporter {
      * Pasangan efek kecepatan: lama gambar dan suara dihitung sama, sehingga klip berikutnya
      * mulai tepat waktu. Efek gambarnya ditaruh terakhir supaya efek lain membaca waktu asli.
      */
-    private fun effects(project: Project, clip: Clip, offset: Double, w: Int, h: Int): Effects {
-        val picture = video(project, clip, offset, w, h).toMutableList()
+    private fun effects(project: Project, index: Int, offset: Double, w: Int, h: Int): Effects {
+        val clip = project.clips[index]
+        val picture = video(project, index, offset, w, h).toMutableList()
         val sound = mutableListOf<AudioProcessor>()
         if (clip.speed != 1f) {
             val pair = Effects.createExperimentalSpeedChangingEffect(object : SpeedProvider {
@@ -157,11 +186,11 @@ object Exporter {
         val (w, h) = size(project.ratio, short)
         val sound = withContext(Dispatchers.IO) { project.clips.map { it.file }.distinct().associateWith { hasAudio(it) } }
         var offset = 0.0
-        val items = project.clips.map { clip ->
+        val items = project.clips.mapIndexed { index, clip ->
             val media = MediaItem.Builder().setUri(Uri.fromFile(File(clip.file))).setClippingConfiguration(
                 MediaItem.ClippingConfiguration.Builder().setStartPositionMs((clip.start * 1000).toLong()).setEndPositionMs((clip.end * 1000).toLong()).build(),
             ).build()
-            val item = EditedMediaItem.Builder(media).setEffects(effects(project, clip, offset, w, h)).build()
+            val item = EditedMediaItem.Builder(media).setEffects(effects(project, index, offset, w, h)).build()
             offset += clip.duration
             item
         }
@@ -175,7 +204,10 @@ object Exporter {
                     val media = MediaItem.Builder().setUri(Uri.fromFile(File(music.file))).setClippingConfiguration(
                         MediaItem.ClippingConfiguration.Builder().setEndPositionMs(min(length, total - at)).build(),
                     ).build()
-                    EditedMediaItem.Builder(media).setRemoveVideo(true).setEffects(Effects(listOf(Gain(music.volume)), emptyList())).build()
+                    val length = min(length, total - at) / 1000.0
+                    val fadeIn = if (project.musicFade && at == 0L) 1.0 else 0.0
+                    val fadeOut = if (project.musicFade && at + (length * 1000).toLong() >= total) 1.5 else 0.0
+                    EditedMediaItem.Builder(media).setRemoveVideo(true).setEffects(Effects(listOf(Gain(music.volume, fadeIn, fadeOut, length)), emptyList())).build()
                 }
                 sequences.add(EditedMediaItemSequence.Builder(tracks).build())
             }
@@ -221,6 +253,13 @@ object Exporter {
         }
 
     private const val WINDOW = 0.01
+
+    /** Waktu ketukan di dalam berkas suara atau video. Null bila tidak ada suara. */
+    suspend fun beats(file: String, seconds: Double): List<Double>? = withContext(Dispatchers.Default) {
+        peaks(file, seconds)?.let { findBeats(it, WINDOW) }
+    }
+
+    fun lengthOf(file: String): Double = millis(file) / 1000.0
 
     /** Bagian bersuara dari klip (detik di video asli). Null bila klip tidak punya suara. */
     suspend fun voiced(clip: Clip, noiseDb: Double = -35.0, minSilence: Double = 0.6, pad: Double = 0.15): List<Pair<Double, Double>>? =
@@ -314,15 +353,38 @@ object Exporter {
     }
 }
 
-private class Gain(private val gain: Float) : BaseAudioProcessor() {
+/** Volume, dengan naik dan turun perlahan bila diminta. */
+private class Gain(private val gain: Float, private val fadeIn: Double = 0.0, private val fadeOut: Double = 0.0, private val length: Double = 0.0) : BaseAudioProcessor() {
+    private var frames = 0L
+    private var rate = 44100
+    private var channels = 2
+
     override fun onConfigure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
         if (inputAudioFormat.encoding != C.ENCODING_PCM_16BIT) throw AudioProcessor.UnhandledAudioFormatException(inputAudioFormat)
+        rate = inputAudioFormat.sampleRate
+        channels = inputAudioFormat.channelCount
         return inputAudioFormat
     }
 
     override fun queueInput(inputBuffer: ByteBuffer) {
         val output = replaceOutputBuffer(inputBuffer.remaining())
-        while (inputBuffer.remaining() >= 2) output.putShort((inputBuffer.short * gain).toInt().coerceIn(-32768, 32767).toShort())
+        var sample = 0
+        var level = gain
+        while (inputBuffer.remaining() >= 2) {
+            if (sample % channels == 0) {
+                val t = frames.toDouble() / rate
+                level = gain
+                if (fadeIn > 0 && t < fadeIn) level *= (t / fadeIn).toFloat()
+                if (fadeOut > 0 && t > length - fadeOut) level *= ((length - t) / fadeOut).toFloat().coerceIn(0f, 1f)
+                frames++
+            }
+            sample++
+            output.putShort((inputBuffer.short * level).toInt().coerceIn(-32768, 32767).toShort())
+        }
         output.flip()
+    }
+
+    override fun onFlush() {
+        frames = 0
     }
 }

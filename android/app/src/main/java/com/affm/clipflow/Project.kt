@@ -18,12 +18,37 @@ data class Clip(
     val keyframes: List<Keyframe> = emptyList(),
     val width: Int = 0,
     val height: Int = 0,
+    /** Putaran searah jarum jam: 0, 90, 180, 270. */
+    val turn: Int = 0,
+    val mirror: Boolean = false,
+    /** -1..1 */
+    val brightness: Float = 0f,
+    val contrast: Float = 0f,
+    val saturation: Float = 0f,
+    /** Transisi saat klip ini masuk. */
+    val transition: String = "tidak",
 ) {
     /** Lama klip di hasil akhir. */
     val duration get() = (end - start) / speed
 }
 
-data class TextItem(val id: String = newId(), val text: String, val start: Double, val end: Double, val y: Float = 0.75f, val size: Float = 0.07f, val color: Long = 0xFFFFFFFF)
+data class TextItem(
+    val id: String = newId(),
+    val text: String,
+    val start: Double,
+    val end: Double,
+    val y: Float = 0.75f,
+    val size: Float = 0.07f,
+    val color: Long = 0xFFFFFFFF,
+    val x: Float = 0.5f,
+    val angle: Float = 0f,
+    /** Gaya 3D. */
+    val depth: Boolean = false,
+    val motion: String = "diam",
+    /** Berkas foto bila ini stiker gambar. */
+    val image: String? = null,
+    val track: List<TrackPoint> = emptyList(),
+)
 
 data class Music(val file: String, val name: String, val volume: Float = 0.5f)
 
@@ -36,6 +61,12 @@ data class Project(
     val texts: List<TextItem> = emptyList(),
     val music: Music? = null,
     val updatedAt: Long = System.currentTimeMillis(),
+    /** Gaya efek jedag-jedug. */
+    val jj: String = "mati",
+    val jjPower: Float = 1f,
+    /** Waktu ketukan di hasil akhir, urut naik. */
+    val beats: List<Double> = emptyList(),
+    val musicFade: Boolean = false,
 ) {
     val duration get() = clips.sumOf { it.duration }
     val aspect get() = when (ratio) { "16:9" -> 16f / 9; "1:1" -> 1f; "4:5" -> 4f / 5; else -> 9f / 16 }
@@ -104,10 +135,14 @@ fun Project.toJson(): JSONObject = JSONObject()
     .put("id", id).put("name", name).put("ratio", ratio).put("fit", fit).put("updatedAt", updatedAt)
     .put("clips", JSONArray(clips.map { c ->
         JSONObject().put("id", c.id).put("file", c.file).put("length", c.length).put("start", c.start).put("end", c.end)
+            .put("turn", c.turn).put("mirror", c.mirror).put("bright", c.brightness.toDouble()).put("contrast", c.contrast.toDouble()).put("sat", c.saturation.toDouble()).put("trans", c.transition)
             .put("speed", c.speed.toDouble()).put("volume", c.volume.toDouble()).put("filter", c.filter).put("width", c.width).put("height", c.height)
-            .put("keys", JSONArray(c.keyframes.map { JSONObject().put("t", it.time).put("z", it.zoom.toDouble()).put("x", it.x.toDouble()).put("y", it.y.toDouble()) }))
+            .put("keys", JSONArray(c.keyframes.map { JSONObject().put("t", it.time).put("z", it.zoom.toDouble()).put("x", it.x.toDouble()).put("y", it.y.toDouble()).put("r", it.rotation.toDouble()).put("e", it.ease) }))
     }))
-    .put("texts", JSONArray(texts.map { JSONObject().put("id", it.id).put("text", it.text).put("start", it.start).put("end", it.end).put("y", it.y.toDouble()).put("size", it.size.toDouble()).put("color", it.color) }))
+    .put("texts", JSONArray(texts.map { JSONObject().put("id", it.id).put("text", it.text).put("start", it.start).put("end", it.end).put("y", it.y.toDouble()).put("size", it.size.toDouble()).put("color", it.color)
+        .put("x", it.x.toDouble()).put("angle", it.angle.toDouble()).put("depth", it.depth).put("motion", it.motion).put("image", it.image ?: "")
+        .put("track", JSONArray(it.track.map { p -> JSONObject().put("t", p.time).put("x", p.x.toDouble()).put("y", p.y.toDouble()).put("s", p.size.toDouble()) })) }))
+    .put("jj", jj).put("jjPower", jjPower.toDouble()).put("beats", JSONArray(beats)).put("musicFade", musicFade)
     .put("music", music?.let { JSONObject().put("file", it.file).put("name", it.name).put("volume", it.volume.toDouble()) } ?: JSONObject.NULL)
 
 private fun JSONArray.objects() = (0 until length()).map { getJSONObject(it) }
@@ -119,12 +154,20 @@ fun projectFromJson(x: JSONObject) = Project(
         Clip(
             c.getString("id"), c.getString("file"), c.getDouble("length"), c.getDouble("start"), c.getDouble("end"),
             c.getDouble("speed").toFloat(), c.getDouble("volume").toFloat(), c.getString("filter"),
-            c.getJSONArray("keys").objects().map { Keyframe(it.getDouble("t"), it.getDouble("z").toFloat(), it.getDouble("x").toFloat(), it.getDouble("y").toFloat()) },
-            c.optInt("width"), c.optInt("height"),
+            c.getJSONArray("keys").objects().map { Keyframe(it.getDouble("t"), it.getDouble("z").toFloat(), it.getDouble("x").toFloat(), it.getDouble("y").toFloat(), it.optDouble("r", 0.0).toFloat(), it.optString("e", "halus")) },
+            c.optInt("width"), c.optInt("height"), c.optInt("turn"), c.optBoolean("mirror"),
+            c.optDouble("bright", 0.0).toFloat(), c.optDouble("contrast", 0.0).toFloat(), c.optDouble("sat", 0.0).toFloat(), c.optString("trans", "tidak"),
         )
     },
     texts = x.getJSONArray("texts").objects().map {
-        TextItem(it.getString("id"), it.getString("text"), it.getDouble("start"), it.getDouble("end"), it.getDouble("y").toFloat(), it.getDouble("size").toFloat(), it.getLong("color"))
+        TextItem(it.getString("id"), it.getString("text"), it.getDouble("start"), it.getDouble("end"), it.getDouble("y").toFloat(), it.getDouble("size").toFloat(), it.getLong("color"),
+            it.optDouble("x", 0.5).toFloat(), it.optDouble("angle", 0.0).toFloat(), it.optBoolean("depth"), it.optString("motion", "diam"),
+            it.optString("image").ifEmpty { null },
+            it.optJSONArray("track")?.objects().orEmpty().map { p -> TrackPoint(p.getDouble("t"), p.getDouble("x").toFloat(), p.getDouble("y").toFloat(), p.getDouble("s").toFloat()) },
+        )
     },
     music = x.optJSONObject("music")?.let { Music(it.getString("file"), it.getString("name"), it.getDouble("volume").toFloat()) },
+    jj = x.optString("jj", "mati"), jjPower = x.optDouble("jjPower", 1.0).toFloat(),
+    beats = x.optJSONArray("beats")?.let { a -> (0 until a.length()).map { a.getDouble(it) } }.orEmpty(),
+    musicFade = x.optBoolean("musicFade"),
 )

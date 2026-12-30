@@ -2,6 +2,8 @@ package com.affm.clipflow
 
 import android.os.Build
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -95,7 +97,29 @@ fun TabPill(tabs: List<Pair<ImageVector, String>>, selected: Int, source: Graphi
     var drag by remember { mutableStateOf<Float?>(null) }
     LaunchedEffect(selected, drag) { position.animateTo(drag ?: selected.toFloat(), spring(dampingRatio = 0.72f, stiffness = 380f)) }
 
-    BoxWithConstraints(modifier.height(66.dp).frosted(source, glass).padding(5.dp)) {
+    // Kaca bisa dimainkan: cahaya mengikuti jari dan seluruh panel sedikit mengembang saat disentuh.
+    var finger by remember { mutableStateOf<Offset?>(null) }
+    val press = animateFloatAsState(if (finger != null) 1f else 0f, spring(dampingRatio = 0.5f, stiffness = 420f), label = "sentuh")
+    BoxWithConstraints(
+        modifier.height(66.dp)
+            .graphicsLayer {
+                scaleX = 1f + press.value * 0.025f
+                scaleY = 1f + press.value * 0.08f
+            }
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        finger = event.changes.firstOrNull { it.pressed }?.position
+                    }
+                }
+            }
+            .frosted(source, glass)
+            .drawBehind {
+                finger?.let { drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.28f), Color.Transparent), it, size.height), size.height, it) }
+            }
+            .padding(5.dp),
+    ) {
         val cell = maxWidth / tabs.size
         val cellPx = with(LocalDensity.current) { cell.toPx() }
         Box(
