@@ -95,9 +95,36 @@ class ClipFlowTest {
 
     private fun export(project: Project): File {
         val output = File(context.cacheDir, "uji-${newId()}.mp4")
-        runBlocking { Exporter.export(context, project, 360, output) {} }
+        try {
+            runBlocking { Exporter.export(context, project, 360, output) {} }
+        } catch (e: Exception) {
+            val causes = generateSequence<Throwable>(e) { it.cause }.joinToString(" <- ") { "${it.javaClass.simpleName}: ${it.message} @ ${it.stackTrace.take(3).joinToString()}" }
+            throw AssertionError(causes, e)
+        }
         assertTrue("Hasil ekspor kosong", output.length() > 1000)
         return output
+    }
+
+    private fun single(change: (Clip) -> Clip) = export(Project(name = "uji", clips = listOf(change(clip().copy(end = 2.0)))))
+
+    @Test
+    fun eksporKecepatan() {
+        assertEquals(1.0, seconds(single { it.copy(speed = 2f) }), 0.4)
+    }
+
+    @Test
+    fun eksporZoom() {
+        single { it.copy(keyframes = listOf(Keyframe(0.0, 1f, 0f, 0f), Keyframe(2.0, 2f, 0.3f, 0f))) }
+    }
+
+    @Test
+    fun eksporFilter() {
+        single { it.copy(filter = "hangat") }
+    }
+
+    @Test
+    fun eksporTeks() {
+        export(Project(name = "uji", clips = listOf(clip().copy(end = 2.0)), texts = listOf(TextItem(text = "ClipFlow", start = 0.2, end = 1.5))))
     }
 
     @Test
@@ -200,9 +227,15 @@ class ClipFlowTest {
         tool("Musik")
         shot("08-editor-musik")
         tap("Selesai")
-        tap("Putar")
-        rule.waitUntil(10_000) { rule.onAllNodesWithContentDescription("Jeda").fetchSemanticsNodes().isNotEmpty() }
+        // Selama memutar ada bingkai terus-menerus, jadi jam Compose dijalankan manual.
+        rule.mainClock.autoAdvance = false
+        rule.onNodeWithContentDescription("Putar").performClick()
+        rule.mainClock.advanceTimeBy(500)
+        rule.onNodeWithContentDescription("Jeda").assertExists()
         shot("09-editor-putar")
+        rule.onNodeWithContentDescription("Jeda").performClick()
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
         tap("Ekspor")
         tap("Mulai")
         rule.waitUntil(90_000) { model.export is Export.Done || model.export is Export.Failed }
