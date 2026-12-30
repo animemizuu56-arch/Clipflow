@@ -78,7 +78,7 @@ class ClipFlowTest {
         rule.waitForIdle()
         scrollTo("Keyframe zoom dan posisi")
         tap("Keyframe zoom dan posisi")
-        Thread.sleep(1500)
+        rule.waitUntil(15_000) { rule.onAllNodesWithText("Memuat pratinjau...").fetchSemanticsNodes().isEmpty() }
         shot("10a-keyframe-pratinjau")
         scrollTo("Pengaturan lain")
         shot("10-keyframe")
