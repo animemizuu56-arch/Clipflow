@@ -197,26 +197,31 @@ fun Picker(value: String, options: List<String>, modifier: Modifier = Modifier, 
     }
 }
 
-/** Slider tipis dengan label dan nilai, seperti di web. */
+/** Slider tipis, seperti di web. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun GlassSlider(label: String, value: Int, range: IntRange, suffix: String = "", onChange: (Int) -> Unit) {
+fun ThinSlider(value: Float, range: ClosedFloatingPointRange<Float>, onChange: (Float) -> Unit) {
     val p = LocalPalette.current
+    Slider(
+        value, onChange, valueRange = range,
+        thumb = { Box(Modifier.size(22.dp).shadow(4.dp, CircleShape).background(Color.White, CircleShape).border(2.dp, p.accent, CircleShape)) },
+        track = { state ->
+            val span = (state.valueRange.endInclusive - state.valueRange.start).coerceAtLeast(0.001f)
+            Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(p.fill)) {
+                Box(Modifier.fillMaxWidth((state.value - state.valueRange.start) / span).height(6.dp).background(p.accent))
+            }
+        },
+    )
+}
+
+@Composable
+fun GlassSlider(label: String, value: Int, range: IntRange, suffix: String = "", onChange: (Int) -> Unit) {
     Column {
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
             Txt(label, 13, FontWeight.SemiBold)
-            Txt("$value$suffix", 13, color = p.muted)
+            Txt("$value$suffix", 13, color = LocalPalette.current.muted)
         }
-        Slider(
-            value.toFloat(), { onChange(it.roundToInt()) }, valueRange = range.first.toFloat()..range.last.toFloat(),
-            thumb = { Box(Modifier.size(22.dp).shadow(4.dp, CircleShape).background(Color.White, CircleShape).border(2.dp, p.accent, CircleShape)) },
-            track = { state ->
-                val span = state.valueRange.endInclusive - state.valueRange.start
-                Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(p.fill)) {
-                    Box(Modifier.fillMaxWidth((state.value - state.valueRange.start) / span).height(6.dp).background(p.accent))
-                }
-            },
-        )
+        ThinSlider(value.toFloat(), range.first.toFloat()..range.last.toFloat()) { onChange(it.roundToInt()) }
     }
 }
 

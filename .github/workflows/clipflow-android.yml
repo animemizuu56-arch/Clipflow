@@ -163,7 +163,9 @@ jobs:
           arch: x86_64
           profile: pixel_6
           working-directory: android
-          script: gradle connectedDebugAndroidTest > test.log 2>&1 || { bash ../.github/report-test.sh; exit 1; }; bash ../.github/count-test.sh
+          script: |
+            adb shell settings put global hide_error_dialogs 1
+            gradle connectedDebugAndroidTest > test.log 2>&1 || { bash ../.github/report-test.sh; exit 1; }; bash ../.github/count-test.sh
       - name: Simpan screenshot ke branch ci-screens
         if: always()
         env:

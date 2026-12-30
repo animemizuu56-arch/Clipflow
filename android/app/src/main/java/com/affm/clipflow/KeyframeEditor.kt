@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Slider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -133,7 +132,7 @@ fun KeyframeEditor(editor: EditorState, uri: Uri) {
         Txt(clock(time.toDouble()), 12, color = p.muted)
         Txt(clock(duration), 12, color = p.muted)
     }
-    Slider(time, { time = it }, valueRange = 0f..duration.toFloat())
+    ThinSlider(time, 0f..duration.toFloat()) { time = it }
     // Garis waktu: belah ketupat = keyframe, ketuk untuk melompat.
     Canvas(
         Modifier.fillMaxWidth().height(22.dp).pointerInput(keys, duration) {
@@ -155,11 +154,9 @@ fun KeyframeEditor(editor: EditorState, uri: Uri) {
     GlassSlider("Zoom", (now.zoom * 100).toInt(), 100..300, "%") { put(now.copy(zoom = it / 100f)) }
     GlassSlider("Geser samping", (now.x * 100).toInt(), -100..100) { put(now.copy(x = it / 100f)) }
     GlassSlider("Geser atas bawah", (now.y * 100).toInt(), -100..100) { put(now.copy(y = it / 100f)) }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Btn("Tambah keyframe", Modifier.weight(1f), icon = Ic.Diamond, enabled = here < 0) { put(now) }
-        Btn("Hapus", Modifier.weight(1f), Style.SECONDARY, Ic.Trash, enabled = here >= 0) {
-            editor.settings = editor.settings.copy(keyframes = editor.settings.keyframes.filterIndexed { i, _ -> i != here })
-        }
+    Btn("Tambah keyframe", Modifier.fillMaxWidth(), icon = Ic.Diamond, enabled = here < 0) { put(now) }
+    if (here >= 0) Btn("Hapus keyframe ini", Modifier.fillMaxWidth(), Style.SECONDARY, Ic.Trash) {
+        editor.settings = editor.settings.copy(keyframes = editor.settings.keyframes.filterIndexed { i, _ -> i != here })
     }
     Txt(
         if (keys.isEmpty()) "Pilih waktu, atur zoom atau cubit gambarnya, lalu lanjut ke waktu lain. Gerakan di antaranya dibuat halus."
@@ -200,6 +197,6 @@ fun MusicPreview(uri: Uri, volume: Int) {
             }
             Txt("${clock(position / 1000.0)} / ${clock(total / 1000.0)}", 13, color = p.muted)
         }
-        Slider(position.toFloat(), { position = it.toInt(); player.seekTo(position) }, valueRange = 0f..total.toFloat())
+        ThinSlider(position.toFloat(), 0f..total.toFloat()) { position = it.toInt(); player.seekTo(position) }
     }
 }

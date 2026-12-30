@@ -67,6 +67,7 @@ class ClipFlowTest {
         scrollTo("Keyframe zoom dan posisi")
         tap("Keyframe zoom dan posisi")
         Thread.sleep(1500)
+        shot("10a-keyframe-pratinjau")
         scrollTo("Pengaturan lain")
         shot("10-keyframe")
         rule.onNode(hasScrollToNodeAction()).performTouchInput { swipeUp(startY = height * 0.7f, endY = height * 0.3f) }

@@ -58,7 +58,7 @@ class EditorState(private val model: AppViewModel) {
     fun resultFile(id: String) = File(folder(), "$id.mp4")
 
     private fun describe(uri: Uri): Picked {
-        var name = "video.mp4"
+        var name = uri.lastPathSegment?.substringAfterLast('/') ?: "file"
         var size = 0L
         context.contentResolver.query(uri, null, null, null, null)?.use {
             if (it.moveToFirst()) {
