@@ -1,0 +1,130 @@
+package com.affm.clipflow
+
+import java.util.UUID
+import org.json.JSONArray
+import org.json.JSONObject
+
+fun newId(): String = UUID.randomUUID().toString()
+
+data class Clip(
+    val id: String = newId(),
+    val file: String,
+    val length: Double,
+    val start: Double = 0.0,
+    val end: Double = length,
+    val speed: Float = 1f,
+    val volume: Float = 1f,
+    val filter: String = "asli",
+    val keyframes: List<Keyframe> = emptyList(),
+    val width: Int = 0,
+    val height: Int = 0,
+) {
+    /** Lama klip di hasil akhir. */
+    val duration get() = (end - start) / speed
+}
+
+data class TextItem(val id: String = newId(), val text: String, val start: Double, val end: Double, val y: Float = 0.75f, val size: Float = 0.07f, val color: Long = 0xFFFFFFFF)
+
+data class Music(val file: String, val name: String, val volume: Float = 0.5f)
+
+data class Project(
+    val id: String = newId(),
+    val name: String,
+    val ratio: String = "9:16",
+    val fit: String = "crop",
+    val clips: List<Clip> = emptyList(),
+    val texts: List<TextItem> = emptyList(),
+    val music: Music? = null,
+    val updatedAt: Long = System.currentTimeMillis(),
+) {
+    val duration get() = clips.sumOf { it.duration }
+    val aspect get() = when (ratio) { "16:9" -> 16f / 9; "1:1" -> 1f; "4:5" -> 4f / 5; else -> 9f / 16 }
+
+    fun startOf(index: Int) = clips.take(index).sumOf { it.duration }
+
+    /** Indeks klip dan waktu di dalam klip (detik hasil) untuk posisi t di timeline. */
+    fun locate(t: Double): Pair<Int, Double> {
+        var left = t.coerceAtLeast(0.0)
+        clips.forEachIndexed { i, c ->
+            if (left < c.duration || i == clips.lastIndex) return i to left.coerceAtMost(c.duration)
+            left -= c.duration
+        }
+        return 0 to 0.0
+    }
+
+    fun update(id: String, change: (Clip) -> Clip) = copy(clips = clips.map { if (it.id == id) change(it) else it })
+
+    /** Pisahkan klip di posisi t. Mengembalikan null bila terlalu dekat dengan ujung. */
+    fun split(t: Double): Project? {
+        val (i, local) = locate(t)
+        val c = clips.getOrNull(i) ?: return null
+        val at = c.start + local * c.speed
+        if (at - c.start < MIN_CLIP || c.end - at < MIN_CLIP) return null
+        val parts = listOf(c.copy(end = at), c.copy(id = newId(), start = at))
+        return copy(clips = clips.subList(0, i) + parts + clips.subList(i + 1, clips.size))
+    }
+
+    fun move(id: String, by: Int): Project {
+        val from = clips.indexOfFirst { it.id == id }
+        val to = from + by
+        if (from < 0 || to !in clips.indices) return this
+        return copy(clips = clips.toMutableList().also { it.add(to, it.removeAt(from)) })
+    }
+
+    companion object {
+        const val MIN_CLIP = 0.2
+    }
+}
+
+/** Filter warna sebagai matriks 3x3, dipakai sama persis di pratinjau dan ekspor. */
+data class Filter(val label: String, val saturation: Float = 1f, val red: Float = 1f, val green: Float = 1f, val blue: Float = 1f) {
+    fun matrix(): FloatArray {
+        val r = 0.2126f * (1 - saturation)
+        val g = 0.7152f * (1 - saturation)
+        val b = 0.0722f * (1 - saturation)
+        return floatArrayOf(
+            (r + saturation) * red, g * red, b * red,
+            r * green, (g + saturation) * green, b * green,
+            r * blue, g * blue, (b + saturation) * blue,
+        )
+    }
+}
+
+val FILTERS: Map<String, Filter> = linkedMapOf(
+    "asli" to Filter("Asli"),
+    "hangat" to Filter("Hangat", 1.05f, 1.1f, 1.0f, 0.88f),
+    "dingin" to Filter("Dingin", 1.0f, 0.9f, 1.0f, 1.12f),
+    "cerah" to Filter("Cerah", 1.1f, 1.14f, 1.14f, 1.14f),
+    "pekat" to Filter("Pekat", 1.35f),
+    "pudar" to Filter("Pudar", 0.6f, 1.04f, 1.02f, 1.0f),
+    "mono" to Filter("Hitam putih", 0f),
+)
+
+fun Project.toJson(): JSONObject = JSONObject()
+    .put("id", id).put("name", name).put("ratio", ratio).put("fit", fit).put("updatedAt", updatedAt)
+    .put("clips", JSONArray(clips.map { c ->
+        JSONObject().put("id", c.id).put("file", c.file).put("length", c.length).put("start", c.start).put("end", c.end)
+            .put("speed", c.speed.toDouble()).put("volume", c.volume.toDouble()).put("filter", c.filter).put("width", c.width).put("height", c.height)
+            .put("keys", JSONArray(c.keyframes.map { JSONObject().put("t", it.time).put("z", it.zoom.toDouble()).put("x", it.x.toDouble()).put("y", it.y.toDouble()) }))
+    }))
+    .put("texts", JSONArray(texts.map { JSONObject().put("id", it.id).put("text", it.text).put("start", it.start).put("end", it.end).put("y", it.y.toDouble()).put("size", it.size.toDouble()).put("color", it.color) }))
+    .put("music", music?.let { JSONObject().put("file", it.file).put("name", it.name).put("volume", it.volume.toDouble()) } ?: JSONObject.NULL)
+
+private fun JSONArray.objects() = (0 until length()).map { getJSONObject(it) }
+
+fun projectFromJson(x: JSONObject) = Project(
+    id = x.getString("id"), name = x.getString("name"), ratio = x.optString("ratio", "9:16"), fit = x.optString("fit", "crop"),
+    updatedAt = x.optLong("updatedAt"),
+    clips = x.getJSONArray("clips").objects().map { c ->
+        Clip(
+            c.getString("id"), c.getString("file"), c.getDouble("length"), c.getDouble("start"), c.getDouble("end"),
+            c.getDouble("speed").toFloat(), c.getDouble("volume").toFloat(), c.getString("filter"),
+            c.getJSONArray("keys").objects().map { Keyframe(it.getDouble("t"), it.getDouble("z").toFloat(), it.getDouble("x").toFloat(), it.getDouble("y").toFloat()) },
+            c.optInt("width"), c.optInt("height"),
+        )
+    },
+    texts = x.getJSONArray("texts").objects().map {
+        TextItem(it.getString("id"), it.getString("text"), it.getDouble("start"), it.getDouble("end"), it.getDouble("y").toFloat(), it.getDouble("size").toFloat(), it.getLong("color"))
+    },
+    music = x.optJSONObject("music")?.let { Music(it.getString("file"), it.getString("name"), it.getDouble("volume").toFloat()) },
+)

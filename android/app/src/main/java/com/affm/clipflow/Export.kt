@@ -1,0 +1,291 @@
+@file:androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+
+package com.affm.clipflow
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.media.MediaCodec
+import android.media.MediaExtractor
+import android.media.MediaFormat
+import android.net.Uri
+import android.os.Handler
+import android.os.Looper
+import androidx.media3.common.C
+import androidx.media3.common.Effect
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
+import androidx.media3.common.audio.AudioProcessor
+import androidx.media3.common.audio.BaseAudioProcessor
+import androidx.media3.common.audio.SonicAudioProcessor
+import androidx.media3.effect.BitmapOverlay
+import androidx.media3.effect.FrameDropEffect
+import androidx.media3.effect.MatrixTransformation
+import androidx.media3.effect.OverlayEffect
+import androidx.media3.effect.Presentation
+import androidx.media3.effect.RgbMatrix
+import androidx.media3.effect.SpeedChangeEffect
+import androidx.media3.effect.TextureOverlay
+import androidx.media3.transformer.Composition
+import androidx.media3.transformer.EditedMediaItem
+import androidx.media3.transformer.EditedMediaItemSequence
+import androidx.media3.transformer.Effects
+import androidx.media3.transformer.ExportException
+import androidx.media3.transformer.ExportResult
+import androidx.media3.transformer.ProgressHolder
+import androidx.media3.transformer.Transformer
+import com.google.common.collect.ImmutableList
+import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import kotlin.coroutines.coroutineContext
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+import kotlin.math.abs
+import kotlin.math.min
+import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+
+object Exporter {
+    fun size(ratio: String, short: Int): Pair<Int, Int> {
+        fun even(v: Double) = (v / 2).roundToInt() * 2
+        return when (ratio) {
+            "16:9" -> even(short * 16.0 / 9) to short
+            "1:1" -> short to short
+            "4:5" -> short to even(short * 5.0 / 4)
+            else -> short to even(short * 16.0 / 9)
+        }
+    }
+
+    private fun hasAudio(file: String): Boolean {
+        val extractor = MediaExtractor()
+        return try {
+            extractor.setDataSource(file)
+            (0 until extractor.trackCount).any { extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true }
+        } finally {
+            extractor.release()
+        }
+    }
+
+    private fun video(project: Project, clip: Clip, offset: Double, w: Int, h: Int): List<Effect> {
+        val layout = if (project.fit == "pad") Presentation.LAYOUT_SCALE_TO_FIT else Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP
+        val effects = mutableListOf<Effect>(FrameDropEffect.createDefaultFrameDropEffect(30f), Presentation.createForWidthAndHeight(w, h, layout))
+        if (clip.keyframes.isNotEmpty()) {
+            var origin = Long.MIN_VALUE
+            effects.add(MatrixTransformation { us ->
+                if (origin == Long.MIN_VALUE) origin = us
+                val f = frameAt(clip.keyframes, clip.start + (us - origin) / 1_000_000.0)
+                // Koordinat NDC: y positif ke atas.
+                android.graphics.Matrix().apply {
+                    postScale(f.zoom, f.zoom)
+                    postTranslate(-f.x * (f.zoom - 1), f.y * (f.zoom - 1))
+                }
+            })
+        }
+        if (clip.filter != "asli") {
+            val m = FILTERS.getValue(clip.filter).matrix()
+            // RgbMatrix memakai urutan kolom.
+            val gl = floatArrayOf(m[0], m[3], m[6], 0f, m[1], m[4], m[7], 0f, m[2], m[5], m[8], 0f, 0f, 0f, 0f, 1f)
+            effects.add(RgbMatrix { _, _ -> gl })
+        }
+        if (project.texts.any { it.start < offset + clip.duration && it.end > offset }) {
+            val overlay: TextureOverlay = object : BitmapOverlay() {
+                private var origin = Long.MIN_VALUE
+                private var shown: List<String>? = null
+                private var bitmap: Bitmap? = null
+                override fun getBitmap(presentationTimeUs: Long): Bitmap {
+                    if (origin == Long.MIN_VALUE) origin = presentationTimeUs
+                    val t = offset + (presentationTimeUs - origin) / 1_000_000.0 / clip.speed
+                    val visible = project.texts.filter { t >= it.start && t < it.end }
+                    val ids = visible.map { it.id }
+                    if (ids != shown) {
+                        shown = ids
+                        bitmap = drawTexts(visible, w, h)
+                    }
+                    return bitmap!!
+                }
+            }
+            effects.add(OverlayEffect(ImmutableList.of(overlay)))
+        }
+        // Terakhir, supaya efek di atas masih membaca waktu asli klip.
+        if (clip.speed != 1f) effects.add(SpeedChangeEffect(clip.speed))
+        return effects
+    }
+
+    private fun audio(clip: Clip): List<AudioProcessor> {
+        val chain = mutableListOf<AudioProcessor>()
+        if (clip.speed != 1f) chain.add(SonicAudioProcessor().apply { setSpeed(clip.speed) })
+        if (clip.volume != 1f) chain.add(Gain(clip.volume))
+        return chain
+    }
+
+    suspend fun export(context: Context, project: Project, short: Int, output: File, progress: (Float) -> Unit) {
+        require(project.clips.isNotEmpty()) { "Tambahkan video dulu." }
+        val (w, h) = size(project.ratio, short)
+        val sound = withContext(Dispatchers.IO) { project.clips.map { it.file }.distinct().associateWith { hasAudio(it) } }
+        var offset = 0.0
+        val items = project.clips.map { clip ->
+            val media = MediaItem.Builder().setUri(Uri.fromFile(File(clip.file))).setClippingConfiguration(
+                MediaItem.ClippingConfiguration.Builder().setStartPositionMs((clip.start * 1000).toLong()).setEndPositionMs((clip.end * 1000).toLong()).build(),
+            ).build()
+            val item = EditedMediaItem.Builder(media).setEffects(Effects(audio(clip), video(project, clip, offset, w, h))).build()
+            offset += clip.duration
+            item
+        }
+        val sequences = mutableListOf(EditedMediaItemSequence.Builder(items).build())
+        project.music?.let { music ->
+            val track = EditedMediaItem.Builder(MediaItem.fromUri(Uri.fromFile(File(music.file)))).setRemoveVideo(true)
+                .setEffects(Effects(listOf(Gain(music.volume)), emptyList())).build()
+            sequences.add(EditedMediaItemSequence.Builder(listOf(track)).setIsLooping(true).build())
+        }
+        val composition = Composition.Builder(sequences)
+        // Campuran klip bersuara dan bisu butuh trek suara penuh.
+        if (project.clips.any { sound[it.file] == false }) composition.experimentalSetForceAudioTrack(true)
+        run(context, composition.build(), output, progress)
+    }
+
+    private suspend fun run(context: Context, composition: Composition, output: File, progress: (Float) -> Unit) =
+        withContext(Dispatchers.Main) {
+            coroutineScope {
+                var transformer: Transformer? = null
+                val poll = launch {
+                    val holder = ProgressHolder()
+                    while (true) {
+                        delay(400)
+                        val t = transformer ?: continue
+                        if (t.getProgress(holder) == Transformer.PROGRESS_STATE_AVAILABLE) progress(holder.progress / 100f)
+                    }
+                }
+                try {
+                    suspendCancellableCoroutine<Unit> { done ->
+                        val t = Transformer.Builder(context).setVideoMimeType(MimeTypes.VIDEO_H264).setAudioMimeType(MimeTypes.AUDIO_AAC)
+                            .addListener(object : Transformer.Listener {
+                                override fun onCompleted(composition: Composition, exportResult: ExportResult) {
+                                    done.resume(Unit)
+                                }
+
+                                override fun onError(composition: Composition, exportResult: ExportResult, exportException: ExportException) {
+                                    done.resumeWithException(exportException)
+                                }
+                            }).build()
+                        transformer = t
+                        done.invokeOnCancellation { Handler(Looper.getMainLooper()).post { t.cancel() } }
+                        t.start(composition, output.absolutePath)
+                    }
+                } finally {
+                    poll.cancel()
+                }
+            }
+        }
+
+    private const val WINDOW = 0.01
+
+    /** Bagian bersuara dari klip (detik di video asli). Null bila klip tidak punya suara. */
+    suspend fun voiced(clip: Clip, noiseDb: Double = -35.0, minSilence: Double = 0.6, pad: Double = 0.15): List<Pair<Double, Double>>? =
+        withContext(Dispatchers.Default) {
+            val peaks = peaks(clip.file, clip.length) ?: return@withContext null
+            val threshold = Math.pow(10.0, noiseDb / 20).toFloat()
+            val first = (clip.start / WINDOW).toInt()
+            val last = min(peaks.size, (clip.end / WINDOW).toInt())
+            val keep = mutableListOf<Pair<Double, Double>>()
+            var position = clip.start
+            var quiet = -1
+            for (w in first..last) {
+                val silent = w < last && peaks[w] < threshold
+                if (silent && quiet < 0) quiet = w
+                if (!silent && quiet >= 0) {
+                    if ((w - quiet) * WINDOW >= minSilence) {
+                        val stop = min(clip.end, quiet * WINDOW + pad)
+                        if (stop - position > 0.3) keep.add(position to stop)
+                        position = maxOf(stop, w * WINDOW - pad)
+                    }
+                    quiet = -1
+                }
+            }
+            if (clip.end - position > 0.3) keep.add(position to clip.end)
+            keep
+        }
+
+    private suspend fun peaks(file: String, duration: Double): FloatArray? {
+        val extractor = MediaExtractor()
+        var codec: MediaCodec? = null
+        try {
+            extractor.setDataSource(file)
+            val track = (0 until extractor.trackCount).firstOrNull { extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true } ?: return null
+            extractor.selectTrack(track)
+            val format = extractor.getTrackFormat(track)
+            val decoder = MediaCodec.createDecoderByType(format.getString(MediaFormat.KEY_MIME)!!)
+            codec = decoder
+            decoder.configure(format, null, null, 0)
+            decoder.start()
+            var rate = format.getInteger(MediaFormat.KEY_SAMPLE_RATE)
+            var channels = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+            val peaks = FloatArray((duration / WINDOW).toInt() + 200)
+            val info = MediaCodec.BufferInfo()
+            var inputDone = false
+            var idle = 0
+            while (true) {
+                coroutineContext.ensureActive()
+                if (!inputDone) {
+                    val i = decoder.dequeueInputBuffer(10_000)
+                    if (i >= 0) {
+                        val n = extractor.readSampleData(decoder.getInputBuffer(i)!!, 0)
+                        if (n < 0) {
+                            decoder.queueInputBuffer(i, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                            inputDone = true
+                        } else {
+                            decoder.queueInputBuffer(i, 0, n, extractor.sampleTime, 0)
+                            extractor.advance()
+                        }
+                    }
+                }
+                val o = decoder.dequeueOutputBuffer(info, 10_000)
+                if (o == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
+                    rate = decoder.outputFormat.getInteger(MediaFormat.KEY_SAMPLE_RATE)
+                    channels = decoder.outputFormat.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+                } else if (o >= 0) {
+                    idle = 0
+                    val buffer = decoder.getOutputBuffer(o)!!
+                    buffer.position(info.offset)
+                    buffer.limit(info.offset + info.size)
+                    val samples = buffer.order(ByteOrder.nativeOrder()).asShortBuffer()
+                    val start = info.presentationTimeUs / 1_000_000.0
+                    var index = 0
+                    while (samples.hasRemaining()) {
+                        val value = abs(samples.get() / 32768f)
+                        val w = ((start + (index / channels) / rate.toDouble()) / WINDOW).toInt()
+                        if (w in peaks.indices && value > peaks[w]) peaks[w] = value
+                        index++
+                    }
+                    decoder.releaseOutputBuffer(o, false)
+                    if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) break
+                } else if (inputDone && ++idle > 200) {
+                    break
+                }
+            }
+            return peaks
+        } finally {
+            runCatching { codec?.stop() }
+            codec?.release()
+            extractor.release()
+        }
+    }
+}
+
+private class Gain(private val gain: Float) : BaseAudioProcessor() {
+    override fun onConfigure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
+        if (inputAudioFormat.encoding != C.ENCODING_PCM_16BIT) throw AudioProcessor.UnhandledAudioFormatException(inputAudioFormat)
+        return inputAudioFormat
+    }
+
+    override fun queueInput(inputBuffer: ByteBuffer) {
+        val output = replaceOutputBuffer(inputBuffer.remaining())
+        while (inputBuffer.remaining() >= 2) output.putShort((inputBuffer.short * gain).toInt().coerceIn(-32768, 32767).toShort())
+        output.flip()
+    }
+}

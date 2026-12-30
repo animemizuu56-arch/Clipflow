@@ -1,10 +1,11 @@
 package com.affm.clipflow
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.Canvas
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,203 +13,273 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.add
-import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.windowInsetsBottomHeight
-import androidx.compose.foundation.layout.windowInsetsTopHeight
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.Switch
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
-/** Data yang sedang diedit di dialog; item null berarti baru. */
-data class Editing(val kind: Kind, val item: Item?)
+/** Pemilih video; autoCut diteruskan ke proyek baru. */
+@Composable
+private fun rememberNewVideo(model: AppViewModel, autoCut: Boolean): () -> Unit {
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { model.create(it, autoCut) }
+    return { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) }
+}
 
 @Composable
 fun ClipFlowApp(model: AppViewModel) {
-    ClipFlowTheme(model.prefs) {
-        val p = LocalPalette.current
-        Surface(Modifier.fillMaxSize(), color = p.bg, contentColor = p.text) {
+    ClipFlowTheme {
+        Surface(Modifier.fillMaxSize(), color = Ink.bg, contentColor = Ink.text) {
             Box(Modifier.fillMaxSize()) {
-                if (model.active) Box(Modifier.fillMaxSize().imePadding()) { Shell(model) }
-                else {
-                    Backdrop()
-                    Box(Modifier.fillMaxSize().systemBarsPadding().imePadding()) { AuthScreen(model) }
-                }
-            }
-        }
-        if (model.guestImport != null) {
-            Confirm(
-                "Impor data tamu?",
-                "Workspace tamu berisi data di perangkat ini. Impor ide, naskah, jadwal, dan catatan performa ke akun ${model.email}?",
-                "Impor", { model.guestImport = null },
-            ) { model.importGuest() }
-        }
-    }
-}
-
-@Composable
-fun Confirm(title: String, text: String, action: String, onDismiss: () -> Unit, onConfirm: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { H2(title) },
-        text = { Txt(text, 14) },
-        confirmButton = { TextButton(onConfirm) { Txt(action, 14, FontWeight.Bold, LocalPalette.current.ink) } },
-        dismissButton = { TextButton(onDismiss) { Txt("Batal", 14) } },
-    )
-}
-
-@Composable
-private fun Backdrop() {
-    val p = LocalPalette.current
-    Canvas(Modifier.fillMaxSize()) {
-        fun glow(color: Color, center: Offset, radius: Float) =
-            drawCircle(Brush.radialGradient(listOf(color, Color.Transparent), center, radius), radius, center)
-        val max = size.maxDimension
-        val grid = p.backdrop == "grid"
-        if (p.backdrop != "solid" && !(grid && !p.dark)) {
-            glow(p.accent.copy(alpha = if (grid) 0.12f else 0.4f), Offset(max * 0.1f, max * 0.05f), max * 0.45f)
-            glow(p.cyan.copy(alpha = if (grid) 0.07f else 0.22f), Offset(size.width, size.height), max * 0.45f)
-        }
-        if (grid) {
-            val step = 32.dp.toPx()
-            val line = p.line.copy(alpha = p.line.alpha * 0.6f)
-            var x = 0f
-            while (x < size.width) { drawLine(line, Offset(x, 0f), Offset(x, size.height)); x += step }
-            var y = 0f
-            while (y < size.height) { drawLine(line, Offset(0f, y), Offset(size.width, y)); y += step }
-        }
-    }
-}
-
-@Composable
-fun Brand(compact: Boolean = false) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Image(painterResource(R.drawable.clipflow_logo), "ClipFlow", Modifier.size(if (compact) 40.dp else 34.dp))
-        if (compact) return@Row
-        Spacer(Modifier.width(11.dp))
-        Txt("ClipFlow", 20, FontWeight.ExtraBold, family = Grotesk)
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun Shell(model: AppViewModel) {
-    val p = LocalPalette.current
-    var editing by remember { mutableStateOf<Editing?>(null) }
-    var more by remember { mutableStateOf(false) }
-    BackHandler(model.canGoBack) { model.back() }
-
-    val backdrop = rememberGraphicsLayer()
-    val tabs = listOf(Ic.Home to "Beranda", Ic.Idea to "Ide", Ic.Script to "Naskah", Ic.Plan to "Jadwal", Ic.More to "Lainnya")
-    val pages = listOf(Page.DASHBOARD, Page.IDEAS, Page.SCRIPTS, Page.PLANNER)
-
-    Box(Modifier.fillMaxSize()) {
-        // Isi digulir di bawah bar kaca, jadi ikut terlihat buram di belakangnya.
-        Box(Modifier.fillMaxSize().backdropSource(backdrop)) {
-            Backdrop()
-            key(model.page) {
-                LazyColumn(
-                    Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 12.dp), rememberLazyListState(),
-                    contentPadding = PaddingValues(top = 82.dp, bottom = 92.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    page(model) { editing = it }
-                    item {
-                        Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), Arrangement.SpaceBetween) {
-                            Txt("ClipFlow", 12, color = p.muted)
-                            Txt(if (model.online) "Online" else "Offline", 12, color = p.muted)
+                if (model.project != null) EditorScreen(model) else Home(model)
+                if (model.busy.isNotEmpty()) {
+                    Box(Modifier.fillMaxSize().background(Color(0xCC000000)).clickable(enabled = true) {}, Alignment.Center) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                            CircularProgressIndicator(color = Ink.accent)
+                            Txt(model.busy, weight = FontWeight.Bold)
                         }
                     }
                 }
             }
         }
-        // Isi memudar di tepi layar supaya tidak mengintip di sekitar bar.
-        Box(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars.add(WindowInsets(top = 40.dp)))
-            .background(Brush.verticalGradient(0f to p.bg, 0.7f to p.bg.copy(alpha = 0.9f), 1f to Color.Transparent)))
-        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-            .windowInsetsBottomHeight(WindowInsets.navigationBars.add(WindowInsets(bottom = 56.dp)))
-            .background(Brush.verticalGradient(0f to Color.Transparent, 0.45f to p.bg.copy(alpha = 0.92f), 1f to p.bg)))
-        Row(
-            Modifier.systemBarsPadding().padding(horizontal = 12.dp).padding(top = 8.dp).fillMaxWidth()
-                .frosted(backdrop, 40.dp).padding(7.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Brand(compact = true)
-            Txt(model.page.title, weight = FontWeight.Bold, modifier = Modifier.padding(start = 10.dp).weight(1f), lines = 1)
-            Txt(if (model.saveStatus == "Tersimpan di perangkat") "Di perangkat" else model.saveStatus, 12, color = p.cyan, lines = 1)
-            Spacer(Modifier.width(10.dp))
-            Btn("", icon = Ic.Plus) { editing = Editing(Kind.IDEAS, null) }
-        }
-        LiquidTabBar(
-            tabs, pages.indexOf(model.page).takeIf { it >= 0 } ?: 4, model.prefs.labels == "show", backdrop,
-            Modifier.align(Alignment.BottomCenter).systemBarsPadding().padding(horizontal = 12.dp).padding(bottom = 8.dp),
-        ) { index -> if (index < pages.size) model.go(pages[index]) else more = true }
     }
+}
 
-    editing?.let { ItemDialog(model, it) { editing = null } }
-
-    if (more) {
-        ModalBottomSheet({ more = false }, containerColor = p.surface) {
-            Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                listOf(
-                    Triple(Page.LIBRARY, Ic.Library, "Koleksi"), Triple(Page.EDITOR, Ic.Film, "Auto Editor"),
-                    Triple(Page.ANALYTICS, Ic.Chart, "Performa"), Triple(Page.ASK, Ic.Chat, "Tanya ClipFlow"),
-                    Triple(Page.SETTINGS, Ic.Settings, "Profil"),
-                ).forEach { (page, icon, label) ->
-                    val on = model.page == page
-                    Row(
-                        Modifier.fillMaxWidth().clip(CircleShape).background(if (on) p.accent.copy(alpha = 0.25f) else Color.Transparent)
-                            .clickable { more = false; model.go(page) }.heightIn(min = 50.dp).padding(horizontal = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(icon, null, Modifier.size(20.dp))
-                        Spacer(Modifier.width(12.dp))
-                        Txt(label, 14, FontWeight.SemiBold)
+@Composable
+private fun Home(model: AppViewModel) {
+    val backdrop = rememberGraphicsLayer()
+    BackHandler(model.tab != Tab.HOME) { model.tab = Tab.HOME }
+    Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().backdropSource(backdrop).background(Ink.bg).glow()) {
+            key(model.tab) {
+                LazyColumn(
+                    Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 16.dp), rememberLazyListState(),
+                    contentPadding = PaddingValues(top = 16.dp, bottom = 104.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    when (model.tab) {
+                        Tab.HOME -> home(model)
+                        Tab.PROJECTS -> projects(model)
+                        Tab.SETTINGS -> settings(model)
                     }
                 }
-                Spacer(Modifier.height(8.dp))
-                Txt(if (model.guest) "Mode tamu" else model.email, 12, FontWeight.Bold, p.muted, Modifier.padding(horizontal = 14.dp))
-                Btn(if (model.guest) "Keluar dari mode tamu" else "Keluar", Modifier.fillMaxWidth(), Style.SECONDARY, Ic.Logout) {
-                    more = false
-                    model.logout()
+            }
+        }
+        val tabs = listOf(Ic.Home to "Beranda", Ic.Library to "Proyek", Ic.Settings to "Setelan")
+        TabPill(
+            tabs, model.tab.ordinal, backdrop, model.glass,
+            Modifier.align(Alignment.BottomCenter).systemBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth(),
+        ) { model.tab = Tab.entries[it] }
+    }
+}
+
+/** Cahaya lembut di balik kaca, digambar langsung tanpa blur. */
+private fun Modifier.glow() = drawBehind {
+    fun light(color: Color, x: Float, y: Float) {
+        val center = Offset(size.width * x, size.height * y)
+        drawCircle(Brush.radialGradient(listOf(color, Color.Transparent), center, size.width), size.width, center)
+    }
+    light(Ink.accent.copy(alpha = 0.22f), 0f, 0f)
+    light(Ink.cyan.copy(alpha = 0.10f), 1f, 0.95f)
+}
+
+private fun LazyListScope.home(model: AppViewModel) {
+    item {
+        Row(Modifier.padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Image(painterResource(R.drawable.clipflow_logo), null, Modifier.size(34.dp))
+            Spacer(Modifier.width(10.dp))
+            Txt("ClipFlow", 21, FontWeight.ExtraBold)
+        }
+    }
+    if (model.updater.available) item {
+        Card {
+            Txt(model.updater.status, weight = FontWeight.Bold)
+            UpdateButton(model)
+        }
+    }
+    item { Desk(model, model.projects.firstOrNull()) }
+    item {
+        val newVideo = rememberNewVideo(model, false)
+        val autoCut = rememberNewVideo(model, true)
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Action(Ic.Plus, "Video baru", "Potong, teks, musik", Modifier.weight(1f), newVideo)
+            Action(Ic.Wand, "Buang jeda", "Hening dipotong otomatis", Modifier.weight(1f), autoCut)
+        }
+    }
+    val older = model.projects.drop(1).take(4)
+    if (older.isNotEmpty()) {
+        item { Section("Proyek lain") }
+        grid(model, older)
+    }
+}
+
+/** Meja edit: proyek terakhir tampil besar dengan strip filmnya. */
+@Composable
+private fun Desk(model: AppViewModel, project: Project?) {
+    val newVideo = rememberNewVideo(model, false)
+    val clip = project?.clips?.firstOrNull()
+    Card(padding = 12.dp, onClick = { if (project != null) model.open(project) else newVideo() }) {
+        Box(Modifier.fillMaxWidth().aspectRatio(16f / 10f).clip(RoundedCornerShape(12.dp)).background(Color.Black), Alignment.Center) {
+            if (clip != null) Picture(clip, clip.start, Modifier.fillMaxSize())
+            else Icon(Ic.Film, null, Modifier.size(44.dp), Ink.muted)
+        }
+        // Strip film: enam cuplikan dari awal sampai akhir proyek.
+        Row(Modifier.fillMaxWidth().height(38.dp).clip(RoundedCornerShape(8.dp)), Arrangement.spacedBy(2.dp)) {
+            repeat(6) { i ->
+                val cell = Modifier.weight(1f).fillMaxHeight().background(Ink.raised)
+                if (project == null || project.clips.isEmpty()) Box(cell)
+                else {
+                    val (index, local) = project.locate(project.duration * (i + 0.5) / 6)
+                    val part = project.clips[index]
+                    Picture(part, part.start + local * part.speed, cell)
                 }
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Txt(project?.name ?: "Belum ada video", 16, FontWeight.Bold, lines = 1)
+                Txt(project?.let { "${clock(it.duration)}, ${it.clips.size} klip" } ?: "Pilih video untuk mulai mengedit", 13, color = Ink.muted, lines = 1)
+            }
+            Spacer(Modifier.width(10.dp))
+            Btn(if (project == null) "Pilih video" else "Lanjutkan", icon = if (project == null) Ic.Plus else Ic.Play) {
+                if (project != null) model.open(project) else newVideo()
             }
         }
     }
 }
 
+@Composable
+private fun Action(icon: ImageVector, title: String, note: String, modifier: Modifier, onClick: () -> Unit) {
+    Card(modifier, padding = 14.dp, gap = 6.dp, onClick = onClick) {
+        Icon(icon, null, Modifier.size(24.dp), Ink.cyan)
+        Txt(title, 15, FontWeight.Bold, lines = 1)
+        Txt(note, 12, color = Ink.muted, lines = 1)
+    }
+}
+
+@Composable
+private fun Picture(clip: Clip, second: Double, modifier: Modifier) {
+    val at = second.toInt()
+    val picture by produceState(Thumbs.peek(clip.file, at), clip.file, at) { value = Thumbs.get(clip.file, at) }
+    Box(modifier) { picture?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) } }
+}
+
+private fun LazyListScope.projects(model: AppViewModel) {
+    item { Title("Proyek") }
+    if (model.projects.isEmpty()) item { Card { Txt("Belum ada proyek. Buat video baru dari Beranda.", color = Ink.muted) } }
+    grid(model, model.projects)
+}
+
+private fun LazyListScope.grid(model: AppViewModel, list: List<Project>) {
+    items(list.chunked(2), key = { it.first().id }) { pair ->
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            pair.forEach { ProjectTile(model, it, Modifier.weight(1f)) }
+            if (pair.size == 1) Spacer(Modifier.weight(1f))
+        }
+    }
+}
+
+@Composable
+private fun ProjectTile(model: AppViewModel, project: Project, modifier: Modifier) {
+    var menu by remember { mutableStateOf(false) }
+    var rename by remember { mutableStateOf(false) }
+    var delete by remember { mutableStateOf(false) }
+    Column(modifier.clip(RoundedCornerShape(14.dp)).clickable { model.open(project) }, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Box(Modifier.fillMaxWidth().aspectRatio(3f / 4f).clip(RoundedCornerShape(14.dp)).background(Ink.card)) {
+            project.clips.firstOrNull()?.let { Picture(it, it.start, Modifier.fillMaxSize()) }
+            Txt(clock(project.duration), 12, FontWeight.Bold, modifier = Modifier.align(Alignment.BottomStart).padding(8.dp).background(Color(0xAA000000), RoundedCornerShape(6.dp)).padding(horizontal = 6.dp))
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Txt(project.name, 13, FontWeight.Bold, modifier = Modifier.weight(1f), lines = 1)
+            Box {
+                RoundBtn(Ic.More, "Menu proyek") { menu = true }
+                DropdownMenu(menu, { menu = false }) {
+                    DropdownMenuItem({ Txt("Ganti nama") }, { menu = false; rename = true })
+                    DropdownMenuItem({ Txt("Hapus", color = Ink.bad) }, { menu = false; delete = true })
+                }
+            }
+        }
+    }
+    if (rename) {
+        var name by rememberSaveable { mutableStateOf(project.name) }
+        Dialog("Ganti nama", "Simpan", { rename = false }, { model.rename(project, name); rename = false }) {
+            OutlinedTextField(name, { name = it.take(60) }, singleLine = true)
+        }
+    }
+    if (delete) Dialog("Hapus proyek?", "Hapus", { delete = false }, { delete = false; model.delete(project) }) {
+        Txt("Proyek dan salinan videonya dihapus. Video asli di galeri tetap ada.", 14)
+    }
+}
+
+private fun LazyListScope.settings(model: AppViewModel) {
+    item { Title("Setelan") }
+    item {
+        Card {
+            Txt("Kualitas ekspor", weight = FontWeight.Bold)
+            Chips(listOf(480 to "480p", 720 to "720p", 1080 to "1080p"), model.quality) { model.chooseQuality(it) }
+        }
+    }
+    item {
+        Card {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Txt("Efek kaca", weight = FontWeight.Bold)
+                    Txt("Matikan kalau ponsel terasa berat.", 13, color = Ink.muted)
+                }
+                Switch(model.glass, { model.chooseGlass(it) })
+            }
+        }
+    }
+    item {
+        val size by produceState(0L, model.projects) { value = model.store.size() }
+        Card {
+            Txt("Penyimpanan", weight = FontWeight.Bold)
+            Txt("${model.projects.size} proyek memakai ${size / 1048576} MB.", 13, color = Ink.muted)
+        }
+    }
+    item {
+        Card {
+            Txt("Pembaruan", weight = FontWeight.Bold)
+            Txt(model.updater.status.ifBlank { "Versi ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})" }, 13, color = Ink.muted)
+            UpdateButton(model)
+        }
+    }
+}

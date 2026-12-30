@@ -46,4 +46,20 @@ object Ic {
     val Chat by lazy { icon("chat", "M7.9 20A9 9 0 1 0 4 16.1L2 22Z") }
     val Send by lazy { icon("send", "M22 2L11 13 M22 2l-7 20-4-9-9-4z") }
     val Diamond by lazy { icon("diamond", "M12 3l9 9-9 9-9-9z") }
+    val Scissors by lazy { icon("scissors", "M9 6a3 3 0 1 1-6 0a3 3 0 0 1 6 0z M9 18a3 3 0 1 1-6 0a3 3 0 0 1 6 0z M8.1 8.1L12 12 M20 4L8.1 15.9 M14.8 14.8L20 20") }
+    val Undo by lazy { icon("undo", "M9 14L4 9l5-5 M4 9h10.5a5.5 5.5 0 0 1 0 11H11") }
+    val Redo by lazy { icon("redo", "M15 14l5-5-5-5 M20 9H9.500a5.500 5.500 0 0 0 0 11H13") }
+    val Copy by lazy { icon("copy", "M9 9h11v11H9z M5 15H4V4h11v1") }
+    val Speed by lazy { icon("speed", "M12 14l4-4 M3.34 19a10 10 0 1 1 17.32 0") }
+    val Volume by lazy { icon("volume", "M11 5L6 9H2v6h4l5 4z M15.5 8.5a5 5 0 0 1 0 7 M19 5a10 10 0 0 1 0 14") }
+    val Text by lazy { icon("text", "M4 7V4h16v3 M9 20h6 M12 4v16") }
+    val Filter by lazy { icon("filter", "M14 9a5 5 0 1 1-10 0a5 5 0 0 1 10 0z M20 15a5 5 0 1 1-10 0a5 5 0 0 1 10 0z") }
+    val Music by lazy { icon("music", "M9 18V5l12-2v13 M9 18a3 3 0 1 1-6 0a3 3 0 0 1 6 0z M21 16a3 3 0 1 1-6 0a3 3 0 0 1 6 0z") }
+    val Ratio by lazy { icon("ratio", "M6 3h12v18H6z") }
+    val Zoom by lazy { icon("zoom", "M19 11a8 8 0 1 1-16 0a8 8 0 0 1 16 0z M21 21l-4.3-4.3 M11 8v6 M8 11h6") }
+    val Wand by lazy { icon("wand", "M15 4V2 M15 16v-2 M8 9h2 M20 9h2 M17.8 11.8L19 13 M17.8 6.2L19 5 M3 21l9-9 M12.2 6.2L11 5") }
+    val Back by lazy { icon("back", "M15 18l-6-6 6-6") }
+    val Share by lazy { icon("share", "M4 12v8h16v-8 M16 6l-4-4-4 4 M12 2v13") }
+    val ArrowLeft by lazy { icon("arrowleft", "M19 12H5 M12 19l-7-7 7-7") }
+    val ArrowRight by lazy { icon("arrowright", "M5 12h14 M12 5l7 7-7 7") }
 }

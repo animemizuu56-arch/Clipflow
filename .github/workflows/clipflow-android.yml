@@ -118,7 +118,7 @@ jobs:
           python3 - <<'PY'
           import hashlib, json, os
           apk = open("release/ClipFlow.apk", "rb").read()
-          info = {"versionCode": 100 + int(os.environ["GITHUB_RUN_NUMBER"]), "versionName": "1.1.0", "sha256": hashlib.sha256(apk).hexdigest()}
+          info = {"versionCode": 100 + int(os.environ["GITHUB_RUN_NUMBER"]), "versionName": "2.0.0", "sha256": hashlib.sha256(apk).hexdigest()}
           json.dump(info, open("release/latest.json", "w"))
           PY
 
