@@ -336,8 +336,10 @@ private fun Screen(
                                         model.checkpoint()
                                         moved = true
                                     }
+                                    // Selalu dari keadaan terbaru, bukan dari gambar layar terakhir yang bisa tertinggal.
+                                    val now = model.project ?: break
                                     model.change(
-                                        latest.copy(texts = latest.texts.map {
+                                        now.copy(texts = now.texts.map {
                                             if (it.id != item.id) it else it.copy(
                                                 x = it.x + pan.x / size.width, y = it.y + pan.y / size.height,
                                                 size = (it.size * zoom).coerceIn(0.03f, 0.25f), angle = it.angle + turn,
@@ -421,7 +423,6 @@ private fun Timeline(
     var scale by remember { mutableStateOf(56f) }
     val second = scale.dp
     val secondPx = with(density) { second.toPx() }
-    val latest by rememberUpdatedState(project)
     val add = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { model.addClips(it) }
     BoxWithConstraints(
         Modifier.fillMaxWidth().height(96.dp).clipToBounds()
@@ -480,7 +481,7 @@ private fun Timeline(
                         Modifier.offset { IntOffset(edge.roundToPx(), 8.dp.roundToPx()) }.size(18.dp, 56.dp).clip(RoundedCornerShape(7.dp)).background(Color.White)
                             .draggable(
                                 rememberDraggableState { delta ->
-                                    val now = latest
+                                    val now = model.project ?: return@rememberDraggableState
                                     val c = now.clips.firstOrNull { it.id == clip.id } ?: return@rememberDraggableState
                                     val change = delta / secondPx * c.speed
                                     model.change(
