@@ -274,14 +274,19 @@ fun EditorScreen(model: AppViewModel) {
             if (panel == Panel.NONE) Tools(model, project, preview, target, { selected = it }) { panel = it }
             else Column(
                 Modifier.fillMaxWidth().heightIn(max = 300.dp).clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)).background(Ink.card)
-                    .verticalScroll(rememberScrollState()).padding(16.dp),
+                    .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
+                // Judul dan tombol selesai tetap di atas walau isi panel digulir.
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Txt(panel.title, 16, FontWeight.Bold, modifier = Modifier.weight(1f))
                     RoundBtn(Ic.Check, "Selesai") { panel = Panel.NONE }
                 }
-                PanelBody(model, project, preview, panel, target, picked, { picked = it }) { id -> preview.pause(); aiming = id }
+                key(panel) {
+                    Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(10.dp)) {
+                        PanelBody(model, project, preview, panel, target, picked, { picked = it }) { id -> preview.pause(); aiming = id }
+                    }
+                }
             }
         }
         if (exportAsk) Dialog("Ekspor video", "Mulai", { exportAsk = false }, { exportAsk = false; model.startExport(model.quality) }) {
