@@ -329,7 +329,8 @@ private fun Timeline(
             .draggable(rememberDraggableState { delta -> preview.seek(preview.time - delta / secondPx) }, Orientation.Horizontal, onDragStarted = { preview.pause() })
             .semantics { contentDescription = "Garis waktu" },
     ) {
-        val center = maxWidth / 2
+        val screen = maxWidth
+        val center = screen / 2
         val half = (constraints.maxWidth / 2) / secondPx
         var start = 0.0
         project.clips.forEach { clip ->
@@ -351,7 +352,7 @@ private fun Timeline(
                     repeat(count) { i ->
                         val offset = tile * i
                         val absolute = x + offset
-                        if (absolute < maxWidth && absolute + tile > 0.dp) {
+                        if (absolute < screen && absolute + tile > 0.dp) {
                             val at = (clip.start + (offset / second) * clip.speed).toInt().coerceIn(0, clip.length.toInt())
                             Thumb(clip.file, at, Modifier.offset(x = offset).size(tile))
                         }
