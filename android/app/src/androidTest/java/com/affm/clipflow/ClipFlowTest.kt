@@ -84,6 +84,9 @@ class ClipFlowTest {
 
     @Test
     fun semuaHalamanTerbuka() {
+        // Mulai dari layar masuk, apa pun yang ditinggalkan test lain.
+        rule.runOnUiThread { ViewModelProvider(rule.activity)[AppViewModel::class.java].logout() }
+        rule.waitForIdle()
         shot("01-masuk")
         tap("Lanjut sebagai tamu")
         shot("02-beranda")
