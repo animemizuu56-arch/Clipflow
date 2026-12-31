@@ -35,6 +35,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -86,13 +87,17 @@ fun ClipFlowApp(model: AppViewModel) {
 @Composable
 private fun Home(model: AppViewModel) {
     val backdrop = rememberGraphicsLayer()
+    var updatePopupDismissed by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(model.updater.available) {
+        if (model.updater.available) updatePopupDismissed = false
+    }
     BackHandler(model.tab != Tab.HOME) { model.tab = Tab.HOME }
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().backdropSource(backdrop).background(Ink.bg).glow()) {
             key(model.tab) {
                 LazyColumn(
                     Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 16.dp), rememberLazyListState(),
-                    contentPadding = PaddingValues(top = 16.dp, bottom = if (model.updater.available) 190.dp else 104.dp),
+                    contentPadding = PaddingValues(top = 16.dp, bottom = 104.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     when (model.tab) {
@@ -107,29 +112,53 @@ private fun Home(model: AppViewModel) {
         Column(
             Modifier.align(Alignment.BottomCenter).systemBarsPadding()
                 .padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            if (model.updater.available) {
-                Card(padding = 12.dp, gap = 7.dp) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Txt("Pembaruan tersedia", 14, FontWeight.Bold)
-                            Txt("Versi terbaru ClipFlow siap diunduh.", 12, color = Ink.muted)
-                        }
-                        UpdateButton(model)
-                    }
-                    Txt(model.updater.releaseNotes, 12, color = Ink.muted, lines = 3)
-                }
-            }
             TabPill(
                 tabs, model.tab.ordinal, backdrop, model.glass,
                 Modifier.fillMaxWidth(),
             ) { model.tab = Tab.entries[it] }
         }
+        if (model.updater.available && !updatePopupDismissed) {
+            UpdatePopup(model, backdrop) { updatePopupDismissed = true }
+        }
     }
 }
 
 /** Cahaya lembut di balik kaca, digambar langsung tanpa blur. */
+
+@Composable
+private fun UpdatePopup(model: AppViewModel, backdrop: androidx.compose.ui.graphics.layer.GraphicsLayer, onDismiss: () -> Unit) {
+    androidx.compose.ui.window.Dialog(
+        onDismissRequest = onDismiss,
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 22.dp)
+                .frosted(backdrop, model.glass, 28.dp)
+                .padding(22.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Txt("UPDATE TERSEDIA", 11, FontWeight.Bold, Ink.muted)
+                    Txt("ClipFlow versi baru", 21, FontWeight.ExtraBold)
+                    Txt(model.updater.status, 12, color = Ink.muted)
+                }
+                Icon(Ic.Download, null, Modifier.size(28.dp), Ink.text)
+            }
+            Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.12f)))
+            Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                Txt("Yang diperbarui", 14, FontWeight.Bold)
+                Txt(model.updater.releaseNotes, 13, color = Ink.muted)
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Btn("Nanti", Modifier.weight(1f), Style.SECONDARY) { onDismiss() }
+                Box(Modifier.weight(1.25f)) { UpdateButton(model) }
+            }
+        }
+    }
+}
+
 private fun Modifier.glow() = drawBehind {
     fun light(color: Color, x: Float, y: Float) {
         val center = Offset(size.width * x, size.height * y)
