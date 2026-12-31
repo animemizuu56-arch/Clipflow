@@ -24,7 +24,8 @@ export default function App(){
  const [layers,setLayers]=useState<Layer[]>([]);
  const [selectedLayer,setSelectedLayer]=useState<string|null>(null);
  const [sent,setSent]=useState("Menyiapkan koneksi Android…");
- useLayoutEffect(()=>{ window.ClipFlowReact={setInitialEffects:(nativeLayers: any[])=>{const next:Layer[]=nativeLayers.map((layer)=>({id:layer.id,type:layer.type,enabled:layer.enabled!==false,start:Number(layer.start??0),end:layer.end==null?null:Number(layer.end),params:layer.parameters??{},keyframes:layer.keyframes??[]}));setLayers(next);setSelectedLayer(next[0]?.id??null);setSent("Stack disinkronkan dari klip Android");}};return()=>{delete window.ClipFlowReact;};},[]);
+ const [currentTime,setCurrentTime]=useState(0);
+ useLayoutEffect(()=>{ window.ClipFlowReact={setInitialEffects:(nativeLayers: any[], time:number)=>{const next:Layer[]=nativeLayers.map((layer)=>({id:layer.id,type:layer.type,enabled:layer.enabled!==false,start:Number(layer.start??0),end:layer.end==null?null:Number(layer.end),params:layer.parameters??{},keyframes:layer.keyframes??[]}));setLayers(next);setSelectedLayer(next[0]?.id??null);setCurrentTime(Number(time??0));setSent("Stack disinkronkan dari klip Android");}};return()=>{delete window.ClipFlowReact;};},[]);
  const list=useMemo(()=>catalog.filter(e=>active==="All"||e.category===active),[active]);
  const current=catalog.find(e=>e.id===selected)!;
  const editing=layers.find(l=>l.id===selectedLayer);
@@ -45,6 +46,7 @@ export default function App(){
    <aside className="inspector"><p className="eyebrow">LIVE CONFIGURATION</p><div className={"preview preview-"+previewClass} style={{"--accent":editingDefinition?catalog.find(e=>e.id===editing?.type)!.accent:current.accent} as React.CSSProperties}><span className="preview-orb"/><span className="preview-grid"/></div>
     <h2>{editingDefinition?editingDefinition.name:current.name}</h2><p>{editingDefinition?editingDefinition.detail:current.detail}</p>
     {editing&&editingDefinition?<div className="params">{editingDefinition.params.map(p=><label className="param" key={p.id}><span>{p.label}<b>{Number(editing.params[p.id]).toFixed(p.step<1?2:0)}</b></span><input aria-label={p.label} type="range" min={p.min} max={p.max} step={p.step} value={editing.params[p.id]} onChange={e=>changeParam(p.id,+e.target.value)}/></label>)}</div>:<p className="hint">Pilih efek lalu tekan “Tambah ke stack” untuk mulai mengatur parameternya.</p>}
+    {editing?.type==="shake"&&<div className="keyframes"><div className="keyframe-head"><span>KEYFRAME / PLAYHEAD {currentTime.toFixed(2)}s</span><b>{editing.keyframes.length} titik</b></div><button className="keyframe-add" onClick={()=>{const frame={time:currentTime,values:{...editing.params}};update(layers.map(l=>l.id===editing.id?{...l,keyframes:[...l.keyframes.filter(k=>Math.abs(k.time-currentTime)>.05),frame].sort((a,b)=>a.time-b.time)}:l))}}>Tambah keyframe di playhead</button>{editing.keyframes.length>0&&<div className="keyframe-list">{editing.keyframes.map(k=><button key={k.time} onClick={()=>setCurrentTime(k.time)}>◆ {k.time.toFixed(2)}s</button>)}</div>}</div>}
     <button className="primary" onClick={add}>Tambah ke stack <span>＋</span></button>
     <small className="notice">Preview kartu adalah ilustrasi UI. Saat ini Android merender Blur dan Shake; efek lain tersimpan tetapi renderer-nya belum selesai.</small>
    </aside>
