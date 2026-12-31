@@ -35,6 +35,7 @@ fun ReactEffectStudioPanel(
     onSeek: (Double) -> Unit,
 ) {
     var webView by remember(clip.id) { mutableStateOf<WebView?>(null) }
+    var pageReady by remember(clip.id) { mutableStateOf(false) }
     val clipIndex = project.clips.indexOfFirst { it.id == clip.id }.coerceAtLeast(0)
     val clipLabel = "Klip ${clipIndex + 1}"
     val projectName = project.name
@@ -93,10 +94,7 @@ fun ReactEffectStudioPanel(
                     }
 
                     override fun onPageFinished(view: WebView, url: String) {
-                        view.evaluateJavascript(
-                            "window.ClipFlowReact?.setInitialEffects($initialEffects, $playhead, ${clip.duration}, $quotedProjectName, $quotedClipLabel, $nativeCatalog);",
-                            null,
-                        )
+                        pageReady = true
                     }
                 }
                 webView = this
@@ -106,14 +104,14 @@ fun ReactEffectStudioPanel(
         update = { view -> webView = view },
     )
 
-    LaunchedEffect(webView, initialEffects, clip.duration, projectName, clipLabel) {
-        webView?.evaluateJavascript(
+    LaunchedEffect(webView, pageReady, initialEffects, clip.duration, projectName, clipLabel) {
+        if (pageReady) webView?.evaluateJavascript(
             "window.ClipFlowReact?.setInitialEffects($initialEffects, $playhead, ${clip.duration}, $quotedProjectName, $quotedClipLabel, $nativeCatalog);",
             null,
         )
     }
-    LaunchedEffect(webView, playhead) {
-        webView?.evaluateJavascript("window.ClipFlowReact?.setPlayhead($playhead);", null)
+    LaunchedEffect(webView, pageReady, playhead) {
+        if (pageReady) webView?.evaluateJavascript("window.ClipFlowReact?.setPlayhead($playhead);", null)
     }
 
     DisposableEffect(webView) {
