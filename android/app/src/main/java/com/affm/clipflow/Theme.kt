@@ -17,15 +17,15 @@ import androidx.core.view.WindowCompat
 
 /** Warna identitas ClipFlow, sama dengan versi web. */
 object Ink {
-    val bg = Color(0xFF080D19)
-    val card = Color(0xFF111A2E)
-    val raised = Color(0xFF1C2842)
-    val line = Color(0x2E94A3B8)
+    val bg = Color(0xFF050505)
+    val card = Color(0xFF111111)
+    val raised = Color(0xFF242424)
+    val line = Color(0x38FFFFFF)
     val text = Color(0xFFF8FAFC)
-    val muted = Color(0xFF94A3B8)
-    val accent = Color(0xFF8B5CF6)
-    val cyan = Color(0xFF38BDF8)
-    val bad = Color(0xFFFF8FA3)
+    val muted = Color(0xFFAAAAAA)
+    val accent = Color(0xFF303030)
+    val cyan = Color(0xFF777777)
+    val bad = Color(0xFFBDBDBD)
 }
 
 @OptIn(ExperimentalTextApi::class)
