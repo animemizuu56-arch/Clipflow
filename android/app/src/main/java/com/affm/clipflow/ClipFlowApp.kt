@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
@@ -70,6 +71,7 @@ fun ClipFlowApp(model: AppViewModel) {
     ClipFlowTheme {
         Surface(Modifier.fillMaxSize(), color = Ink.bg, contentColor = Ink.text) {
             Box(Modifier.fillMaxSize()) {
+                UpdateInstaller(model)
                 if (model.project != null) EditorScreen(model) else Home(model)
                 if (model.busy.isNotEmpty()) {
                     Box(Modifier.fillMaxSize().background(Color(0xCC000000)).clickable(enabled = true) {}, Alignment.Center) {
@@ -130,10 +132,10 @@ private fun Home(model: AppViewModel) {
 private fun UpdatePopup(model: AppViewModel, backdrop: androidx.compose.ui.graphics.layer.GraphicsLayer, onDismiss: () -> Unit) {
     androidx.compose.ui.window.Dialog(
         onDismissRequest = onDismiss,
-        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = true),
     ) {
         Column(
-            Modifier.fillMaxWidth().padding(horizontal = 22.dp)
+            Modifier.fillMaxWidth().widthIn(max = 380.dp).padding(horizontal = 22.dp)
                 .frosted(backdrop, model.glass, 28.dp)
                 .padding(22.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
