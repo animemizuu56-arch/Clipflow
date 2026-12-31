@@ -4,6 +4,26 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+val repositoryRoot = rootProject.projectDir.parentFile
+val reactLabDirectory = File(repositoryRoot, "react-lab")
+val reactLabAssets = layout.buildDirectory.dir("generated/reactLabAssets")
+
+val buildReactLab by tasks.registering(Exec::class) {
+    workingDir(reactLabDirectory)
+    commandLine("bash", "-lc", "npm install --no-audit --no-fund && npm run build")
+    inputs.files(fileTree(reactLabDirectory) {
+        exclude("node_modules/**", "dist/**")
+    })
+    outputs.dir(File(reactLabDirectory, "dist"))
+}
+
+val copyReactLabAssets by tasks.registering(Copy::class) {
+    dependsOn(buildReactLab)
+    from(File(reactLabDirectory, "dist"))
+    into(reactLabAssets.map { it.dir("react-lab") })
+}
+
+
 android {
     namespace = "com.affm.clipflow"
     compileSdk = 36
@@ -30,6 +50,8 @@ android {
             }
         }
     }
+
+    sourceSets.getByName("main").assets.srcDir(reactLabAssets)
 
     buildFeatures {
         compose = true
@@ -77,4 +99,8 @@ dependencies {
     androidTestImplementation("androidx.test:runner:1.7.0")
     androidTestImplementation("androidx.test.espresso:espresso-core:3.7.0")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
+}
+
+tasks.named("preBuild").configure {
+    dependsOn(copyReactLabAssets)
 }
