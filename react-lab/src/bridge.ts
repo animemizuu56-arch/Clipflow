@@ -1,11 +1,14 @@
 export type ClipFlowEffectLayer = { id: string; type: string; enabled: boolean; start: number; end: number | null; params: Record<string, number>; keyframes: { time: number; values: Record<string,number> }[] };
 declare global {
  interface Window {
-  ClipFlowBridge?: { postMessage: (message: string) => void };
-  ClipFlowReact?: { setInitialEffects: (layers: any[], time: number) => void };
+  ClipFlowBridge?: { postMessage: (message: string) => void; seekTo: (time: number) => void };
+  ClipFlowReact?: {
+   setInitialEffects: (layers: any[], time: number, duration: number, projectName: string, clipLabel: string, nativeCatalog: any[]) => void;
+   setPlayhead: (time: number) => void;
+  };
  }
 }
-/** Versioned JSON bridge. Android accepts EffectLayer-compatible fields. */
+/** Versioned JSON bridge. Android validates every effect and parameter against its native catalog. */
 export function sendEffectStack(layers: ClipFlowEffectLayer[]): boolean {
  const message = {
   version: 1,
