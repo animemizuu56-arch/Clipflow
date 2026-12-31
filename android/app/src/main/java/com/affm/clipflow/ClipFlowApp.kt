@@ -130,6 +130,9 @@ private fun Home(model: AppViewModel) {
 
 @Composable
 private fun UpdatePopup(model: AppViewModel, backdrop: androidx.compose.ui.graphics.layer.GraphicsLayer, onDismiss: () -> Unit) {
+    LaunchedEffect(model.updater.ready) {
+        if (model.updater.ready != null) onDismiss()
+    }
     androidx.compose.ui.window.Dialog(
         onDismissRequest = onDismiss,
         properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = true),

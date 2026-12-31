@@ -172,8 +172,10 @@ fun UpdateInstaller(model: AppViewModel) {
 @Composable
 fun UpdateButton(model: AppViewModel) {
     val updater = model.updater
+    // Setelah unduhan selesai, UpdateInstaller mengambil alih. Jangan tampilkan
+    // tombol atau teks "Pasang" di dalam UI ClipFlow.
+    if (updater.ready != null) return
     when {
-        updater.ready != null -> Txt("Unduhan selesai · membuka pemasang Android", 12, color = Ink.muted)
         updater.available -> Btn(if (updater.busy) "Mengunduh..." else "Perbarui", icon = Ic.Download, enabled = !updater.busy) { updater.download() }
         else -> Btn("Cek pembaruan", style = Style.SECONDARY, enabled = !updater.busy) { updater.check() }
     }
