@@ -45,6 +45,7 @@ object Ic {
     val Pause by lazy { icon("pause", "M7 4h3v16H7z M14 4h3v16h-3z") }
     val Chat by lazy { icon("chat", "M7.9 20A9 9 0 1 0 4 16.1L2 22Z") }
     val Send by lazy { icon("send", "M22 2L11 13 M22 2l-7 20-4-9-9-4z") }
+    val Spark by lazy { icon("spark", "M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z M19 15v5 M16.5 17.5h5") }
     val Diamond by lazy { icon("diamond", "M12 3l9 9-9 9-9-9z") }
     val Scissors by lazy { icon("scissors", "M9 6a3 3 0 1 1-6 0a3 3 0 0 1 6 0z M9 18a3 3 0 1 1-6 0a3 3 0 0 1 6 0z M8.1 8.1L12 12 M20 4L8.1 15.9 M14.8 14.8L20 20") }
     val Undo by lazy { icon("undo", "M9 14L4 9l5-5 M4 9h10.5a5.5 5.5 0 0 1 0 11H11") }

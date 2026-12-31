@@ -35,7 +35,7 @@ android {
         // Naik otomatis tiap build CI supaya bisa dipasang di atas versi lama.
         // CLIPFLOW_VERSION_CODE hanya dipakai CI untuk membuat versi "lama" saat menguji update.
         versionCode = System.getenv("CLIPFLOW_VERSION_CODE")?.toIntOrNull() ?: (100 + (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0))
-        versionName = "3.1.0"
+        versionName = "3.2.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

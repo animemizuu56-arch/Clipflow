@@ -93,7 +93,6 @@ fun ClipFlowApp(model: AppViewModel) {
 @Composable
 private fun Home(model: AppViewModel) {
     val backdrop = rememberGraphicsLayer()
-    var updatePopupDismissed by rememberSaveable { mutableStateOf(false) }
     BackHandler(model.tab != Tab.HOME) { model.tab = Tab.HOME }
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().backdropSource(backdrop).background(Ink.bg).glow()) {
@@ -121,58 +120,11 @@ private fun Home(model: AppViewModel) {
                 Modifier.fillMaxWidth(),
             ) { model.tab = Tab.entries[it] }
         }
-        // Kalau bisa terpasang tanpa dialog, tidak perlu ada yang ditanyakan.
-        val updater = model.updater
-        if (updater.available && updater.ready != null && !updater.silent && !updatePopupDismissed) {
-            UpdatePopup(model, backdrop) { updatePopupDismissed = true }
-        }
+        UpdateSheet(model)
     }
 }
 
 /** Cahaya lembut di balik kaca, digambar langsung tanpa blur. */
-
-/** Satu kali saja: minta izin supaya versi berikutnya terpasang sendiri. */
-@Composable
-private fun UpdatePopup(model: AppViewModel, backdrop: GraphicsLayer, onDismiss: () -> Unit) {
-    val updater = model.updater
-    val permit = rememberInstallPermission(model)
-    BackHandler(onBack = onDismiss)
-    Box(
-        Modifier.fillMaxSize().background(Color(0xB3000000)).pointerInput(Unit) { detectTapGestures { onDismiss() } },
-        Alignment.Center,
-    ) {
-        Column(
-            Modifier.padding(horizontal = 24.dp).widthIn(max = 380.dp).fillMaxWidth()
-                .frosted(backdrop, model.glass, 28.dp)
-                .pointerInput(Unit) { detectTapGestures { } }
-                .padding(22.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Txt("ClipFlow ${updater.versionName} sudah siap", 20, FontWeight.ExtraBold)
-                    Txt(
-                        if (updater.allowed) "Tekan Pasang. Aplikasi tertutup sebentar, lalu buka lagi."
-                        else if (android.os.Build.VERSION.SDK_INT >= 31) "Aktifkan izin sekali saja. Setelah itu versi baru terpasang sendiri."
-                        else "Aktifkan izin sekali saja supaya ClipFlow bisa memasang versi baru.",
-                        13, color = Ink.muted,
-                    )
-                }
-                Spacer(Modifier.width(10.dp))
-                Icon(Ic.Download, null, Modifier.size(28.dp), Ink.text)
-            }
-            Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.12f)))
-            Txt(updater.releaseNotes, 13, color = Ink.muted)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Btn("Nanti", Modifier.weight(1f), Style.SECONDARY) { onDismiss() }
-                Btn(if (updater.allowed) "Pasang" else "Izinkan", Modifier.weight(1.25f)) {
-                    onDismiss()
-                    if (updater.allowed) updater.install() else permit()
-                }
-            }
-        }
-    }
-}
 
 private fun Modifier.glow() = drawBehind {
     fun light(color: Color, x: Float, y: Float) {
@@ -189,15 +141,6 @@ private fun LazyListScope.home(model: AppViewModel) {
             Image(painterResource(R.drawable.clipflow_logo), null, Modifier.size(34.dp))
             Spacer(Modifier.width(10.dp))
             Txt("ClipFlow", 21, FontWeight.ExtraBold)
-        }
-    }
-    if (model.updater.available && model.updater.ready != null && model.updater.silent) item {
-        Card(padding = 14.dp, gap = 8.dp) {
-            Txt("Versi baru siap", 15, FontWeight.Bold)
-            Txt("Terpasang sendiri saat kamu keluar dari ClipFlow.", 13, color = Ink.muted)
-            Btn(if (model.updater.installing) "Memasang..." else "Pasang sekarang", Modifier.fillMaxWidth(), Style.SECONDARY, enabled = !model.updater.installing) {
-                model.updater.install()
-            }
         }
     }
     item { Desk(model, model.projects.firstOrNull()) }

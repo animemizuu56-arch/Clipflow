@@ -16,6 +16,9 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.Size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -249,6 +252,7 @@ fun EditorScreen(model: AppViewModel) {
     var panel by remember(project.id) { mutableStateOf(Panel.NONE) }
     var trimming by remember { mutableStateOf(false) }
     var exportAsk by remember { mutableStateOf(false) }
+    var asking by remember(project.id) { mutableStateOf(false) }
     // Teks/stiker yang dipilih, dan yang sedang menunggu titik lacak.
     var picked by remember(project.id) { mutableStateOf<String?>(null) }
     var aiming by remember(project.id) { mutableStateOf<String?>(null) }
@@ -282,7 +286,10 @@ fun EditorScreen(model: AppViewModel) {
         Column(Modifier.fillMaxSize().systemBarsPadding().imePadding()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 RoundBtn(Ic.Back, "Kembali") { model.close() }
-                Txt(project.name, 15, FontWeight.Bold, modifier = Modifier.weight(1f).padding(horizontal = 10.dp), lines = 1)
+                Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+                    Txt(project.name, 15, FontWeight.Bold, lines = 1)
+                    Txt("${project.ratio}, ${project.clips.size} klip", 11, color = Ink.muted, lines = 1)
+                }
                 RoundBtn(Ic.Undo, "Urungkan", enabled = model.canUndo) { preview.pause(); model.undo() }
                 Spacer(Modifier.width(6.dp))
                 RoundBtn(Ic.Redo, "Ulangi", enabled = model.canRedo) { preview.pause(); model.redo() }
@@ -297,12 +304,23 @@ fun EditorScreen(model: AppViewModel) {
                     aiming = null
                 },
             )
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 TimeLabel(preview, project.duration, Modifier.weight(1f))
-                RoundBtn(if (preview.playing) Ic.Pause else Ic.Play, if (preview.playing) "Jeda" else "Putar") {
-                    if (preview.playing) preview.pause() else preview.play()
+                Box(
+                    Modifier.size(48.dp).clip(CircleShape).background(Ink.accent).clickable { if (preview.playing) preview.pause() else preview.play() }
+                        .semantics { contentDescription = if (preview.playing) "Jeda" else "Putar" },
+                    Alignment.Center,
+                ) { Icon(if (preview.playing) Ic.Pause else Ic.Play, null, Modifier.size(20.dp), Ink.bg) }
+                Box(Modifier.weight(1f), Alignment.CenterEnd) {
+                    Row(
+                        Modifier.clip(CircleShape).background(Ink.raised).border(1.dp, Brush.linearGradient(listOf(Color.White.copy(alpha = 0.7f), Color.White.copy(alpha = 0.12f))), CircleShape)
+                            .clickable { preview.pause(); asking = true }.padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Icon(Ic.Spark, null, Modifier.size(16.dp), Ink.text)
+                        Txt("Tanya ClipFlow", 12, FontWeight.Bold, lines = 1)
+                    }
                 }
-                Spacer(Modifier.weight(1f))
             }
             Timeline(
                 model, project, preview, selected,
@@ -316,6 +334,7 @@ fun EditorScreen(model: AppViewModel) {
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
+                Box(Modifier.align(Alignment.CenterHorizontally).size(36.dp, 4.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.2f)))
                 // Judul dan tombol selesai tetap di atas walau isi panel digulir.
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Txt(panel.title, 16, FontWeight.Bold, modifier = Modifier.weight(1f))
@@ -328,6 +347,7 @@ fun EditorScreen(model: AppViewModel) {
                 }
             }
         }
+        if (asking) TanyaSheet(model, Modifier.align(Alignment.BottomCenter).systemBarsPadding().imePadding().fillMaxHeight(0.66f)) { asking = false }
         if (exportAsk) Dialog("Ekspor video", "Mulai", { exportAsk = false }, { exportAsk = false; model.startExport(model.quality) }) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Chips(listOf(480 to "480p", 720 to "720p", 1080 to "1080p"), model.quality) { model.chooseQuality(it) }
@@ -476,7 +496,7 @@ private fun Timeline(
     val secondPx = with(density) { second.toPx() }
     val add = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { model.addClips(it) }
     BoxWithConstraints(
-        Modifier.fillMaxWidth().height(96.dp).clipToBounds()
+        Modifier.fillMaxWidth().height(112.dp).clipToBounds()
             .pointerInput(Unit) {
                 detectTransformGestures { _, pan, zoom, _ ->
                     preview.pause()
@@ -503,7 +523,7 @@ private fun Timeline(
                 val width = second * clip.duration.toFloat()
                 val on = clip.id == selected
                 Box(
-                    Modifier.offset { IntOffset(xOf(from).roundToPx(), 8.dp.roundToPx()) }.requiredSizeAt(width, 56.dp)
+                    Modifier.offset { IntOffset(xOf(from).roundToPx(), 24.dp.roundToPx()) }.requiredSizeAt(width, 56.dp)
                         .padding(horizontal = 1.dp).clip(RoundedCornerShape(10.dp)).background(Ink.raised)
                         .border(if (on) 2.dp else 0.dp, if (on) Color.White else Color.Transparent, RoundedCornerShape(10.dp))
                         .clickable { onSelect(clip.id) }.semantics { contentDescription = "Klip" },
@@ -532,7 +552,7 @@ private fun Timeline(
                 }
                 if (on) listOf(true, false).forEach { isStart ->
                     Box(
-                        Modifier.offset { IntOffset((if (isStart) xOf(from) - 14.dp else xOf(from) + width - 4.dp).roundToPx(), 8.dp.roundToPx()) }.size(18.dp, 56.dp).clip(RoundedCornerShape(7.dp)).background(Color.White)
+                        Modifier.offset { IntOffset((if (isStart) xOf(from) - 14.dp else xOf(from) + width - 4.dp).roundToPx(), 24.dp.roundToPx()) }.size(18.dp, 56.dp).clip(RoundedCornerShape(7.dp)).background(Color.White)
                             .draggable(
                                 rememberDraggableState { delta ->
                                     val now = model.project ?: return@rememberDraggableState
@@ -555,23 +575,38 @@ private fun Timeline(
                 }
             }
         }
+        val ruler = remember { Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF8A8A90.toInt() } }
+        Canvas(Modifier.fillMaxSize()) {
+            // Angka detik; jaraknya melebar saat garis waktu diperkecil.
+            val every = if (scale < 24f) 10 else if (scale < 50f) 5 else if (scale < 110f) 2 else 1
+            val now = preview.time
+            val first = floor(now - half - 1).toInt().coerceAtLeast(0)
+            val last = minOf(floor(now + half + 1).toInt(), project.duration.toInt())
+            ruler.textSize = 9.dp.toPx()
+            for (s in first..last) {
+                val x = center.toPx() + secondPx * (s - now).toFloat()
+                if (s % every == 0) drawIntoCanvas { it.nativeCanvas.drawText(clock(s.toDouble()), x + 3.dp.toPx(), 11.dp.toPx(), ruler) }
+                drawRect(Color.White.copy(alpha = if (s % every == 0) 0.35f else 0.16f), Offset(x, 2.dp.toPx()), Size(1.dp.toPx(), if (s % every == 0) 10.dp.toPx() else 5.dp.toPx()))
+            }
+        }
         if (project.jj != "mati") Canvas(Modifier.fillMaxSize()) {
             project.beats.forEach { b ->
                 val x = center.toPx() + secondPx * (b - preview.time).toFloat()
-                if (b < project.duration && x > 0 && x < size.width) drawCircle(Ink.accent, 3.dp.toPx(), Offset(x, 4.dp.toPx()))
+                if (b < project.duration && x > 0 && x < size.width) drawCircle(Ink.accent, 2.5.dp.toPx(), Offset(x, 19.dp.toPx()))
             }
         }
-        RoundBtn(Ic.Plus, "Tambah klip", Modifier.offset { IntOffset((xOf(project.duration) + 16.dp).roundToPx(), 13.dp.roundToPx()) }) {
+        RoundBtn(Ic.Plus, "Tambah klip", Modifier.offset { IntOffset((xOf(project.duration) + 16.dp).roundToPx(), 29.dp.roundToPx()) }) {
             preview.pause()
             add.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
         }
         project.texts.forEach { item ->
             Box(
-                Modifier.offset { IntOffset(xOf(item.start).roundToPx(), 70.dp.roundToPx()) }.requiredSizeAt(second * (item.end - item.start).toFloat(), 20.dp)
+                Modifier.offset { IntOffset(xOf(item.start).roundToPx(), 86.dp.roundToPx()) }.requiredSizeAt(second * (item.end - item.start).toFloat(), 20.dp)
                     .clip(RoundedCornerShape(6.dp)).background(Ink.accent.copy(alpha = 0.22f)).clickable { onText(item.id) },
             ) { Txt(item.text, 11, modifier = Modifier.padding(horizontal = 6.dp), lines = 1) }
         }
-        Box(Modifier.offset { IntOffset(center.roundToPx() - 1.dp.roundToPx(), 0) }.width(2.dp).fillMaxHeight().background(Ink.cyan))
+        Box(Modifier.offset { IntOffset(center.roundToPx() - 1.dp.roundToPx(), 14.dp.roundToPx()) }.width(2.dp).fillMaxHeight().background(Color.White))
+        Box(Modifier.offset { IntOffset(center.roundToPx() - 5.dp.roundToPx(), 12.dp.roundToPx()) }.size(10.dp).clip(CircleShape).background(Color.White))
     }
 }
 
@@ -594,10 +629,12 @@ private fun Thumb(file: String, second: Int, modifier: Modifier) {
 private fun Tool(icon: ImageVector, label: String, enabled: Boolean = true, onClick: () -> Unit) {
     val touch = remember { MutableInteractionSource() }
     Column(
-        Modifier.width(72.dp).bounce(touch).clip(RoundedCornerShape(16.dp)).clickable(touch, LocalIndication.current, enabled = enabled, onClick = onClick).padding(vertical = 8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp),
+        Modifier.width(72.dp).bounce(touch).clip(RoundedCornerShape(16.dp)).clickable(touch, LocalIndication.current, enabled = enabled, onClick = onClick).padding(vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Icon(icon, null, Modifier.size(22.dp), if (enabled) Ink.text else Ink.muted)
+        Box(Modifier.size(46.dp).clip(RoundedCornerShape(15.dp)).background(Ink.raised.copy(alpha = if (enabled) 1f else 0.45f)), Alignment.Center) {
+            Icon(icon, null, Modifier.size(21.dp), if (enabled) Ink.text else Ink.muted)
+        }
         Txt(label, 11, FontWeight.SemiBold, Ink.muted, lines = 1, align = TextAlign.Center)
     }
 }
@@ -608,7 +645,7 @@ private fun Tools(model: AppViewModel, project: Project, preview: Preview, targe
         preview.pause()
         model.edit(next)
     }
-    Row(Modifier.fillMaxWidth().background(Ink.card).horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp, vertical = 6.dp).semantics { contentDescription = "Alat" }) {
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)).background(Ink.card).horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp, vertical = 10.dp).semantics { contentDescription = "Alat" }) {
         val has = target != null
         Tool(Ic.Scissors, "Pisah", has) {
             val next = project.split(preview.time)

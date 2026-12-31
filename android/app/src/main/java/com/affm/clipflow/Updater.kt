@@ -27,10 +27,10 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
 /**
- * Pembaruan otomatis dari bucket publik "releases" (latest.json: versionCode, versionName, sha256).
+ * Pembaruan dari bucket publik "releases" (latest.json: versionCode, versionName, sha256).
  *
- * Versi baru diunduh sendiri, lalu dipasang oleh ClipFlow lewat PackageInstaller. Di Android 12
- * ke atas pemasangan berjalan tanpa dialog setelah izin "pasang aplikasi" diberikan sekali.
+ * Ukuran ditampilkan dulu; satu ketukan "Perbarui" mengunduh lalu memasang lewat PackageInstaller.
+ * Di Android 12 ke atas tidak ada dialog pemasangan setelah izin diberikan sekali.
  * Android tetap menolak APK yang tanda tangannya berbeda.
  */
 class Updater(private val model: AppViewModel) {
@@ -48,7 +48,12 @@ class Updater(private val model: AppViewModel) {
         private set
     private var found: JSONObject? = null
     private var checkedAt = 0L
-    private var failed = false
+    /** Lembar pemberitahuan sedang ditampilkan. */
+    var show by mutableStateOf(false)
+    var total by mutableStateOf(0L)
+        private set
+    var done by mutableStateOf(0L)
+        private set
 
     private val context: Context get() = model.getApplication<android.app.Application>()
 
@@ -56,9 +61,6 @@ class Updater(private val model: AppViewModel) {
     val releaseNotes: String
         get() = found?.optString("releaseNotes")?.takeIf { it.isNotBlank() }
             ?: "Perbaikan stabilitas dan peningkatan performa."
-
-    /** Bisa terpasang tanpa menekan apa pun. */
-    val silent: Boolean get() = allowed && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
     private fun open(name: String): HttpURLConnection = (URL(BASE + name).openConnection() as HttpURLConnection).apply {
         connectTimeout = 15_000
@@ -81,7 +83,6 @@ class Updater(private val model: AppViewModel) {
     fun check(quiet: Boolean = false) {
         if (busy) return
         busy = true
-        failed = false
         checkedAt = SystemClock.elapsedRealtime()
         if (!quiet) status = "Memeriksa..."
         model.viewModelScope.launch {
@@ -97,29 +98,51 @@ class Updater(private val model: AppViewModel) {
             }
             val info = result.getOrNull()
             found = info
-            available = info != null && info.optInt("versionCode") > BuildConfig.VERSION_CODE
+            val newer = info != null && info.optInt("versionCode") > BuildConfig.VERSION_CODE
+            total = if (newer) withContext(Dispatchers.IO) { sizeOf(info!!) } else 0L
+            available = newer
             status = when {
-                available -> "Versi ${info!!.optString("versionName")} tersedia."
+                available -> "Versi ${info!!.optString("versionName")} tersedia" + if (total > 0) ", ${megabytes(total)}." else "."
                 quiet -> ""
                 result.isFailure -> "Tidak bisa memeriksa. Sambungkan internet lalu coba lagi."
                 info == null -> "Belum ada rilis yang diterbitkan."
                 else -> "Sudah versi terbaru (${BuildConfig.VERSION_NAME})."
             }
             busy = false
-            if (available) download()
+            if (available) show = true
             else if (info != null) withContext(Dispatchers.IO) { File(context.cacheDir, "update").deleteRecursively() }
         }
     }
 
-    fun download() {
+    /** Ukuran APK dari server tanpa mengunduhnya. */
+    private fun sizeOf(info: JSONObject): Long = runCatching {
+        val c = open("ClipFlow.apk?v=" + info.optInt("versionCode"))
+        try {
+            c.requestMethod = "HEAD"
+            c.setRequestProperty("Accept-Encoding", "identity")
+            if (c.responseCode == 200) c.contentLengthLong.coerceAtLeast(0) else 0L
+        } finally {
+            c.disconnect()
+        }
+    }.getOrDefault(0L)
+
+    /** Satu ketukan: unduh lalu langsung perbarui. */
+    fun update() {
+        if (!allowed || installing) return
+        if (ready != null) install() else download(then = ::install)
+    }
+
+    fun download(then: () -> Unit = {}) {
         val info = found ?: return
         if (busy) return
         busy = true
+        done = 0
         model.viewModelScope.launch {
             val result = runCatching { withContext(Dispatchers.IO) { fetch(info) } }
             busy = false
             ready = result.getOrNull()
             status = if (ready != null) "Versi baru sudah diunduh." else "Unduhan gagal atau file tidak utuh. Coba lagi."
+            if (ready != null) then()
         }
     }
 
@@ -145,8 +168,8 @@ class Updater(private val model: AppViewModel) {
         val c = open("ClipFlow.apk?v=" + info.optInt("versionCode"))
         try {
             check(c.responseCode == 200)
-            val total = c.contentLength.toLong()
-            var done = 0L
+            val length = c.contentLengthLong
+            var received = 0L
             var shown = -1L
             c.inputStream.use { input ->
                 part.outputStream().use { out ->
@@ -154,13 +177,17 @@ class Updater(private val model: AppViewModel) {
                     while (true) {
                         val n = input.read(buffer)
                         if (n < 0) break
-                        done += n
-                        check(done <= 200L * 1024 * 1024)
+                        received += n
+                        check(received <= 200L * 1024 * 1024)
                         out.write(buffer, 0, n)
-                        val percent = if (total > 0) done * 100 / total else 0
+                        val percent = if (length > 0) received * 100 / length else 0
                         if (percent != shown) {
                             shown = percent
-                            model.viewModelScope.launch { if (busy) status = "Mengunduh $percent%" }
+                            val now = received
+                            model.viewModelScope.launch {
+                                done = now
+                                if (length > 0) total = length
+                            }
                         }
                     }
                 }
@@ -174,12 +201,7 @@ class Updater(private val model: AppViewModel) {
         }
     }
 
-    /** Pasang otomatis saat ClipFlow ditinggalkan, hanya bila bisa tanpa dialog. */
-    fun installIfSilent() {
-        if (silent && !failed) install()
-    }
-
-    /** Serahkan APK ke Android. Bila berhasil, ClipFlow ditutup dan terbuka sebagai versi baru. */
+    /** Serahkan APK ke Android. Bila berhasil, ClipFlow tertutup dan sudah menjadi versi baru. */
     fun install() {
         val file = ready ?: return
         if (!available || installing || !allowed) return
@@ -219,11 +241,12 @@ class Updater(private val model: AppViewModel) {
 
     fun installFailed() {
         installing = false
-        failed = true
-        status = "Pemasangan gagal. Coba lagi dari Setelan."
+        status = "Pembaruan gagal. Coba lagi."
     }
 
-    private companion object {
+    companion object {
+        fun megabytes(bytes: Long): String = String.format(java.util.Locale("id", "ID"), "%.1f MB", bytes / 1048576.0)
+
         const val BASE = "https://ywntfkkkghdzkgzpswch.supabase.co/storage/v1/object/public/releases/"
     }
 }
@@ -257,7 +280,7 @@ fun rememberInstallPermission(model: AppViewModel): () -> Unit {
     val context = LocalContext.current
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         model.updater.refreshPermission()
-        if (!model.updater.allowed) model.toast("Izin belum diaktifkan.")
+        if (model.updater.allowed) model.updater.update() else model.toast("Izin belum diaktifkan.")
     }
     return {
         launcher.launch(Intent(AndroidSettings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + context.packageName)))
@@ -267,12 +290,6 @@ fun rememberInstallPermission(model: AppViewModel): () -> Unit {
 @Composable
 fun UpdateButton(model: AppViewModel) {
     val updater = model.updater
-    val permit = rememberInstallPermission(model)
-    when {
-        updater.installing -> Btn("Memasang...", enabled = false) {}
-        updater.available && updater.ready != null && !updater.allowed -> Btn("Izinkan update otomatis", icon = Ic.Download) { permit() }
-        updater.available && updater.ready != null -> Btn("Pasang sekarang", icon = Ic.Download) { updater.install() }
-        updater.available -> Btn(if (updater.busy) "Mengunduh..." else "Unduh", icon = Ic.Download, enabled = !updater.busy) { updater.download() }
-        else -> Btn("Cek pembaruan", style = Style.SECONDARY, enabled = !updater.busy) { updater.check() }
-    }
+    if (updater.available) Btn("Perbarui", icon = Ic.Download) { updater.show = true }
+    else Btn("Cek pembaruan", style = Style.SECONDARY, enabled = !updater.busy) { updater.check() }
 }

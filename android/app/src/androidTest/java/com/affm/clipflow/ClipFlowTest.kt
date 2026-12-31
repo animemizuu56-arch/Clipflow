@@ -15,6 +15,7 @@ import androidx.compose.ui.test.swipe
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -366,6 +367,42 @@ class ClipFlowTest {
         rule.waitForIdle()
         assertEquals(Tab.PROJECTS, model.tab)
         shot("16-kaca-dilepas")
+    }
+
+    /** Saran AI hanya menerima jenis yang dikenal dan nilainya dibatasi. */
+    @Test
+    fun saranAiDibatasi() {
+        val json = org.json.JSONArray(
+            """[{"type":"filter","name":"hangat"},{"type":"speed","value":99},{"type":"jj","style":"goyang","power":9},
+            {"type":"hapus_semua"},{"type":"filter","name":"tidak-ada"},{"type":"text","text":"Halo","start":100}]""",
+        )
+        val actions = aiActions(json)
+        assertEquals(4, actions.size)
+        val result = actions.filterIsInstance<AiAction.Change>().fold(Project(name = "uji", clips = listOf(clip()))) { p, a -> a.apply(p) }
+        assertEquals("hangat", result.clips[0].filter)
+        assertEquals(3f, result.clips[0].speed, 0f)
+        assertEquals(2f, result.jjPower, 0f)
+        assertTrue(result.texts.single().end <= result.duration)
+    }
+
+    /** Pertanyaan nyata ke server "Tanya ClipFlow". */
+    @Test
+    fun tanyaClipFlowMenjawab() {
+        buka()
+        shot("17-editor-baru")
+        rule.onNodeWithText("Tanya ClipFlow").performClick()
+        rule.waitForIdle()
+        shot("18-tanya")
+        tap("Warnanya biar lebih hangat")
+        rule.waitUntil(90_000) { !model.tanya.asking && model.tanya.messages.size == 2 }
+        val answer = model.tanya.messages.last()
+        assertTrue("AI gagal: ${answer.text}", !answer.failed)
+        shot("19-tanya-jawab")
+        if (answer.actions.isNotEmpty()) {
+            tap("Terapkan")
+            rule.waitUntil(30_000) { model.busy.isEmpty() }
+            shot("20-tanya-diterapkan")
+        }
     }
 
     @Test

@@ -37,6 +37,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val prefs = app.getSharedPreferences("clipflow", Context.MODE_PRIVATE)
     val store = Store(app)
     val updater = Updater(this)
+    val tanya = Tanya(this)
 
     var tab by mutableStateOf(Tab.HOME)
     var projects by mutableStateOf(store.load())
@@ -55,6 +56,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private var past by mutableStateOf<List<Project>>(emptyList())
     private var future by mutableStateOf<List<Project>>(emptyList())
     private var exporting: Job? = null
+    private var chatFor = ""
 
     val canUndo get() = past.isNotEmpty()
     val canRedo get() = future.isNotEmpty()
@@ -75,14 +77,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     override fun onCleared() {
         InstallReceiver.onFailure = null
         disk.shutdown()
-    }
-
-    /** Aplikasi ditinggalkan: waktu yang aman untuk memasang pembaruan bila tidak ada pekerjaan. */
-    fun left() {
-        if (project == null && busy.isEmpty() && export == null) {
-            // Tunggu sampai penulisan proyek selesai.
-            disk.execute { main.post { updater.installIfSilent() } }
-        }
     }
 
     fun toast(message: String) = Toast.makeText(getApplication(), message, Toast.LENGTH_SHORT).show()
@@ -146,6 +140,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun open(next: Project) {
+        if (next.id != chatFor) {
+            tanya.clear()
+            chatFor = next.id
+        }
         past = emptyList()
         future = emptyList()
         export = null
