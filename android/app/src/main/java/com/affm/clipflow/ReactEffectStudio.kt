@@ -54,7 +54,8 @@ fun ReactEffectStudioPanel(
                 .put("category", definition.category)
                 .put("detail", definition.description)
                 .put("accent", accents[definition.id] ?: "#d9f36a")
-                .put("rendererReady", EffectRenderer.supportedTypes.contains(definition.id))\n                .put("animationReady", definition.id == "shake")
+                .put("rendererReady", EffectRenderer.supportedTypes.contains(definition.id))
+                .put("animationReady", definition.id == "shake")
                 .put("params", JSONArray(definition.parameters.map { parameter ->
                     JSONObject()
                         .put("id", parameter.id)
