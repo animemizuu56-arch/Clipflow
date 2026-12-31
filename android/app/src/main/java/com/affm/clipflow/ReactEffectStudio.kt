@@ -71,7 +71,7 @@ fun ReactEffectStudioPanel(model: AppViewModel, clip: Clip, playhead: Double) {
 
     LaunchedEffect(webView) {
         webView?.evaluateJavascript(
-            "window.ClipFlowReact?.setInitialEffects($initialEffects);",
+            "window.ClipFlowReact?.setInitialEffects($initialEffects, $playhead);",
             null,
         )
     }
