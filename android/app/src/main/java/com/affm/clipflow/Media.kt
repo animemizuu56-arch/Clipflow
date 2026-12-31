@@ -11,6 +11,9 @@ import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.util.LruCache
 import java.io.File
+import java.io.FileOutputStream
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -28,8 +31,20 @@ class Store(private val context: Context) {
     fun save(project: Project) {
         val target = File(folder(project.id), "project.json")
         val temp = File(target.path + ".tmp")
-        temp.writeText(project.toJson().toString())
-        temp.renameTo(target)
+        try {
+            FileOutputStream(temp).use { output ->
+                output.write(project.toJson().toString().toByteArray(Charsets.UTF_8))
+                output.fd.sync()
+            }
+            try {
+                Files.move(temp.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+            } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
+                Files.move(temp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            }
+        } catch (error: Exception) {
+            temp.delete()
+            throw error
+        }
     }
 
     fun delete(id: String) {
@@ -49,9 +64,29 @@ class Store(private val context: Context) {
     /** Salin ke folder proyek supaya draf tetap bisa dibuka setelah aplikasi ditutup. */
     fun copy(projectId: String, uri: Uri): File {
         val extension = name(uri).substringAfterLast('.', "").take(5).filter { it.isLetterOrDigit() }
-        val file = File(folder(projectId), newId() + if (extension.isEmpty()) "" else ".$extension")
-        context.contentResolver.openInputStream(uri)!!.use { input -> file.outputStream().use { input.copyTo(it) } }
-        return file
+        val directory = folder(projectId)
+        val file = File(directory, newId() + if (extension.isEmpty()) "" else ".$extension")
+        val temp = File(directory, file.name + ".part")
+        try {
+            val input = context.contentResolver.openInputStream(uri)
+                ?: error("Media tidak bisa dibuka.")
+            input.use { source ->
+                FileOutputStream(temp).use { output ->
+                    source.copyTo(output)
+                    output.fd.sync()
+                }
+            }
+            try {
+                Files.move(temp.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE)
+            } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
+                Files.move(temp.toPath(), file.toPath())
+            }
+            return file
+        } catch (error: Exception) {
+            temp.delete()
+            file.delete()
+            throw error
+        }
     }
 
     fun clip(projectId: String, uri: Uri): Clip {

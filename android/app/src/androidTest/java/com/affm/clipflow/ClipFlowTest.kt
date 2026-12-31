@@ -152,6 +152,18 @@ class ClipFlowTest {
     }
 
     @Test
+    fun salinanMediaUtuhDanTidakMeninggalkanFileSementara() {
+        val source = asset("musik.m4a")
+        val projectId = newId()
+        val store = Store(context)
+        val copied = store.copy(projectId, Uri.fromFile(source))
+        assertTrue("Salinan media tidak ditemukan", copied.isFile)
+        assertTrue("Isi salinan berbeda", source.readBytes().contentEquals(copied.readBytes()))
+        assertTrue("File sementara tertinggal", store.folder(projectId).listFiles().orEmpty().none { it.name.endsWith(".part") })
+        store.delete(projectId)
+    }
+
+    @Test
     fun proyekTersimpanUtuh() {
         val project = Project(
             name = "uji", ratio = "1:1", clips = listOf(clip().copy(speed = 1.5f, filter = "mono", keyframes = listOf(Keyframe(1.0, 2f, 0.5f, -0.5f)))),
