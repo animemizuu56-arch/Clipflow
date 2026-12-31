@@ -3,15 +3,21 @@ package com.affm.clipflow
 import android.graphics.Color
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
+import android.webkit.ConsoleMessage
 import android.webkit.JavascriptInterface
+import android.webkit.WebChromeClient
 import android.webkit.WebSettings
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
+import android.webkit.WebResourceError
 import androidx.webkit.WebViewAssetLoader
-import androidx.webkit.WebViewClientCompat
+import android.webkit.WebViewClient
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -39,6 +45,7 @@ fun ReactEffectStudioPanel(
 ) {
     var webView by remember(clip.id) { mutableStateOf<WebView?>(null) }
     var pageReady by remember(clip.id) { mutableStateOf(false) }
+    var loadError by remember(clip.id) { mutableStateOf<String?>(null) }
     val clipIndex = project.clips.indexOfFirst { it.id == clip.id }.coerceAtLeast(0)
     val clipLabel = "Klip ${clipIndex + 1}"
     val projectName = project.name
@@ -74,6 +81,7 @@ fun ReactEffectStudioPanel(
     val quotedProjectName = JSONObject.quote(projectName)
     val quotedClipLabel = JSONObject.quote(clipLabel)
 
+    Box(modifier = Modifier.fillMaxWidth().heightIn(min = 300.dp, max = 380.dp)) {
     AndroidView(
         modifier = Modifier.fillMaxWidth().heightIn(min = 300.dp, max = 380.dp),
         factory = { ctx ->
@@ -91,7 +99,13 @@ fun ReactEffectStudioPanel(
                 isVerticalScrollBarEnabled = true
                 isHorizontalScrollBarEnabled = false
                 addJavascriptInterface(EffectStackBridge(model, clip.id, clip.duration, onSeek), "ClipFlowBridge")
-                webViewClient = object : WebViewClientCompat() {
+                webChromeClient = object : WebChromeClient() {
+                    override fun onConsoleMessage(message: ConsoleMessage): Boolean {
+                        Log.e("ClipFlowReact", "${message.message()} (${message.sourceId()}:${message.lineNumber()})")
+                        return true
+                    }
+                }
+                webViewClient = object : WebViewClient() {
                     override fun shouldInterceptRequest(
                         view: WebView,
                         request: WebResourceRequest,
@@ -105,9 +119,18 @@ fun ReactEffectStudioPanel(
                         return !(target.startsWith("https://appassets.androidplatform.net/assets/react-lab/") || target == "about:blank")
                     }
 
+                    override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+                        if (request.isForMainFrame) {
+                            loadError = "Gagal memuat Effect Studio: ${error.description} (kode ${error.errorCode})"
+                            Log.e("ClipFlowReact", loadError ?: "main frame load error")
+                        }
+                    }
+
                     override fun onPageFinished(view: WebView, url: String) {
                         if (url.startsWith("https://appassets.androidplatform.net/assets/react-lab/")) {
                             pageReady = true
+                            loadError = null
+                            Log.i("ClipFlowReact", "HTML selesai dimuat: $url")
                         }
                     }
                 }
@@ -117,6 +140,8 @@ fun ReactEffectStudioPanel(
         },
         update = { view -> webView = view },
     )
+    if (loadError != null) Text(text = loadError!!)
+    }
 
     LaunchedEffect(webView, pageReady, initialEffects, clip.duration, projectName, clipLabel) {
         if (pageReady) webView?.evaluateJavascript(

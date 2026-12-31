@@ -15,6 +15,18 @@ val buildReactLab by tasks.registering(Exec::class) {
         exclude("node_modules/**", "dist/**")
     })
     outputs.dir(File(reactLabDirectory, "dist"))
+    doLast {
+        val builtIndex = File(reactLabDirectory, "dist/index.html")
+        check(builtIndex.isFile) { "React Effect Studio: dist/index.html tidak ditemukan" }
+        val html = builtIndex.readText()
+        check(!html.contains("/src/main.tsx")) { "React Effect Studio: APK mencoba memuat source TypeScript, bukan bundle produksi" }
+        check(html.contains(".js")) { "React Effect Studio: entry JavaScript hasil build tidak ditemukan di index.html" }
+        val assets = File(reactLabDirectory, "dist/assets")
+        check(assets.isDirectory && assets.listFiles()?.any { it.extension == "js" } == true) {
+            "React Effect Studio: bundle JavaScript dist/assets kosong"
+        }
+        println("React Effect Studio bundle tervalidasi: ${assets.listFiles()?.size ?: 0} aset")
+    }
 }
 
 val copyReactLabAssets by tasks.registering(Copy::class) {
