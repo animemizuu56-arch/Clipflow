@@ -21,3 +21,11 @@ untuk diunggah ke bucket Supabase `releases`.
 ## Terbit
 Push ke `editor-v2` atau `main` yang lolos tes otomatis diterbitkan lewat Edge Function `publish-release`.
 Aplikasi terpasang menemukannya di Setelan, tombol Cek pembaruan.
+
+## React Effect Studio
+
+The editor embeds the repository-level `react-lab/` React module as a bundled local WebView asset. Android remains responsible for project storage, effect validation, preview, and export.
+
+Local builds require Node.js 20+ and npm in addition to JDK 17 and the Android SDK. Gradle's `:app:preBuild` task runs `npm install`, builds the React app, and copies `react-lab/dist` into generated Android assets. No hosted website is required at runtime.
+
+The WebView exposes only the versioned `effectStackChanged` bridge message. Android validates effect types and parameter ranges against `EffectCatalog` before saving them. Blur and Shake currently have native render implementations; other catalog effects remain stored until their renderers are implemented.
