@@ -15,6 +15,18 @@ val buildReactLab by tasks.registering(Exec::class) {
         exclude("node_modules/**", "dist/**")
     })
     outputs.dir(File(reactLabDirectory, "dist"))
+    doLast {
+        val builtIndex = File(reactLabDirectory, "dist/index.html")
+        check(builtIndex.isFile) { "React Effect Studio: dist/index.html tidak ditemukan" }
+        val html = builtIndex.readText()
+        check(!html.contains("/src/main.tsx")) { "React Effect Studio: APK mencoba memuat source TypeScript, bukan bundle produksi" }
+        check(html.contains(".js")) { "React Effect Studio: entry JavaScript hasil build tidak ditemukan di index.html" }
+        val assets = File(reactLabDirectory, "dist/assets")
+        check(assets.isDirectory && assets.listFiles()?.any { it.extension == "js" } == true) {
+            "React Effect Studio: bundle JavaScript dist/assets kosong"
+        }
+        println("React Effect Studio bundle tervalidasi: ${assets.listFiles()?.size ?: 0} aset")
+    }
 }
 
 val copyReactLabAssets by tasks.registering(Copy::class) {
@@ -22,7 +34,6 @@ val copyReactLabAssets by tasks.registering(Copy::class) {
     from(File(reactLabDirectory, "dist"))
     into(reactLabAssets.map { it.dir("react-lab") })
 }
-
 
 android {
     namespace = "com.affm.clipflow"
@@ -32,8 +43,6 @@ android {
         applicationId = "com.affm.clipflow"
         minSdk = 26
         targetSdk = 36
-        // Naik otomatis tiap build CI supaya bisa dipasang di atas versi lama.
-        // CLIPFLOW_VERSION_CODE hanya dipakai CI untuk membuat versi "lama" saat menguji update.
         versionCode = System.getenv("CLIPFLOW_VERSION_CODE")?.toIntOrNull() ?: (100 + (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0))
         versionName = "3.2.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -61,7 +70,6 @@ android {
     buildTypes {
         getByName("release") {
             signingConfig = signingConfigs.getByName("release")
-            // Kode ClipFlow diacak supaya sulit dibongkar lalu disalin.
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
@@ -87,6 +95,7 @@ dependencies {
     implementation(platform("androidx.compose:compose-bom:2025.12.00"))
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.material3:material3")
+    implementation("androidx.webkit:webkit:1.14.0")
     implementation("androidx.media3:media3-transformer:1.8.0")
     implementation("androidx.media3:media3-effect:1.8.0")
     implementation("androidx.media3:media3-common:1.8.0")

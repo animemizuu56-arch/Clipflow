@@ -3,12 +3,21 @@ package com.affm.clipflow
 import android.graphics.Color
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
+import android.webkit.ConsoleMessage
 import android.webkit.JavascriptInterface
+import android.webkit.WebChromeClient
 import android.webkit.WebSettings
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebView
+import android.webkit.WebResourceError
+import androidx.webkit.WebViewAssetLoader
 import android.webkit.WebViewClient
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -23,8 +32,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Trusted, bundled React UI. Clip metadata, effect catalog and effect stack come from
- * the active native project. Playback, persistence and rendering remain native.
+ * Trusted, bundled React UI. WebViewAssetLoader serves the bundled Vite modules
+ * from an HTTPS-like origin so Android WebView can load ES modules without file:// CORS failures.
  */
 @Composable
 fun ReactEffectStudioPanel(
@@ -36,6 +45,7 @@ fun ReactEffectStudioPanel(
 ) {
     var webView by remember(clip.id) { mutableStateOf<WebView?>(null) }
     var pageReady by remember(clip.id) { mutableStateOf(false) }
+    var loadError by remember(clip.id) { mutableStateOf<String?>(null) }
     val clipIndex = project.clips.indexOfFirst { it.id == clip.id }.coerceAtLeast(0)
     val clipLabel = "Klip ${clipIndex + 1}"
     val projectName = project.name
@@ -71,38 +81,67 @@ fun ReactEffectStudioPanel(
     val quotedProjectName = JSONObject.quote(projectName)
     val quotedClipLabel = JSONObject.quote(clipLabel)
 
+    Box(modifier = Modifier.fillMaxWidth().heightIn(min = 300.dp, max = 380.dp)) {
     AndroidView(
         modifier = Modifier.fillMaxWidth().heightIn(min = 300.dp, max = 380.dp),
         factory = { ctx ->
+            val assetLoader = WebViewAssetLoader.Builder()
+                .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(ctx))
+                .build()
             WebView(ctx).apply {
                 setBackgroundColor(Color.rgb(11, 13, 18))
                 settings.javaScriptEnabled = true
                 settings.domStorageEnabled = false
-                settings.allowFileAccess = true
+                settings.allowFileAccess = false
                 settings.allowContentAccess = false
-                settings.allowFileAccessFromFileURLs = false
-                settings.allowUniversalAccessFromFileURLs = false
                 settings.cacheMode = WebSettings.LOAD_NO_CACHE
                 settings.setSupportZoom(false)
                 isVerticalScrollBarEnabled = true
                 isHorizontalScrollBarEnabled = false
                 addJavascriptInterface(EffectStackBridge(model, clip.id, clip.duration, onSeek), "ClipFlowBridge")
+                webChromeClient = object : WebChromeClient() {
+                    override fun onConsoleMessage(message: ConsoleMessage): Boolean {
+                        Log.e("ClipFlowReact", "${message.message()} (${message.sourceId()}:${message.lineNumber()})")
+                        return true
+                    }
+                }
                 webViewClient = object : WebViewClient() {
-                    override fun shouldOverrideUrlLoading(view: WebView, request: android.webkit.WebResourceRequest): Boolean {
+                    override fun shouldInterceptRequest(
+                        view: WebView,
+                        request: WebResourceRequest,
+                    ): WebResourceResponse? = assetLoader.shouldInterceptRequest(request.url)
+
+                    override fun shouldOverrideUrlLoading(
+                        view: WebView,
+                        request: WebResourceRequest,
+                    ): Boolean {
                         val target = request.url.toString()
-                        return !(target.startsWith("file:///android_asset/react-lab/") || target == "about:blank")
+                        return !(target.startsWith("https://appassets.androidplatform.net/assets/react-lab/") || target == "about:blank")
+                    }
+
+                    override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+                        if (request.isForMainFrame) {
+                            loadError = "Gagal memuat Effect Studio: ${error.description} (kode ${error.errorCode})"
+                            Log.e("ClipFlowReact", loadError ?: "main frame load error")
+                        }
                     }
 
                     override fun onPageFinished(view: WebView, url: String) {
-                        pageReady = true
+                        if (url.startsWith("https://appassets.androidplatform.net/assets/react-lab/")) {
+                            pageReady = true
+                            loadError = null
+                            Log.i("ClipFlowReact", "HTML selesai dimuat: $url")
+                        }
                     }
                 }
                 webView = this
-                loadUrl("file:///android_asset/react-lab/index.html")
+                loadUrl("https://appassets.androidplatform.net/assets/react-lab/index.html")
             }
         },
         update = { view -> webView = view },
     )
+    if (loadError != null) Text(text = loadError!!)
+    }
 
     LaunchedEffect(webView, pageReady, initialEffects, clip.duration, projectName, clipLabel) {
         if (pageReady) webView?.evaluateJavascript(
