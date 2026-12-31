@@ -46,7 +46,7 @@ export default function App(){
     <h2>{editingDefinition?editingDefinition.name:current.name}</h2><p>{editingDefinition?editingDefinition.detail:current.detail}</p>
     {editing&&editingDefinition?<div className="params">{editingDefinition.params.map(p=><label className="param" key={p.id}><span>{p.label}<b>{Number(editing.params[p.id]).toFixed(p.step<1?2:0)}</b></span><input aria-label={p.label} type="range" min={p.min} max={p.max} step={p.step} value={editing.params[p.id]} onChange={e=>changeParam(p.id,+e.target.value)}/></label>)}</div>:<p className="hint">Pilih efek lalu tekan “Tambah ke stack” untuk mulai mengatur parameternya.</p>}
     <button className="primary" onClick={add}>Tambah ke stack <span>＋</span></button>
-    <small className="notice">Preview saat ini adalah simulasi UI. Render video asli tetap dikerjakan oleh engine Android.</small>
+    <small className="notice">Preview kartu adalah ilustrasi UI. Saat ini Android merender Blur dan Shake; efek lain tersimpan tetapi renderer-nya belum selesai.</small>
    </aside>
   </section>
   <section className="stack"><div className="section-head"><div><p className="eyebrow">CLIP EFFECTS</p><h2>Effect Stack <span>{layers.length}</span></h2></div><small>{sent}</small></div>
