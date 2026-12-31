@@ -29,7 +29,6 @@ import org.json.JSONArray
  */
 @Composable
 fun ReactEffectStudioPanel(model: AppViewModel, clip: Clip) {
-    val context = LocalContext.current
     var webView by remember(clip.id) { mutableStateOf<WebView?>(null) }
     val initialEffects = remember(clip.effects) {
         JSONArray(clip.effects.map { it.toJson() }).toString()
@@ -65,7 +64,7 @@ fun ReactEffectStudioPanel(model: AppViewModel, clip: Clip) {
         update = { view -> webView = view },
     )
 
-    LaunchedEffect(webView, initialEffects) {
+    LaunchedEffect(webView) {
         webView?.evaluateJavascript(
             "window.ClipFlowReact?.setInitialEffects($initialEffects);",
             null,
