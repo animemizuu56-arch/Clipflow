@@ -644,7 +644,7 @@ private fun PanelBody(
             }
             Btn("Terapkan ke semua klip", Modifier.fillMaxWidth(), Style.SECONDARY) { model.edit(project.copy(clips = project.clips.map { it.copy(filter = c.filter) })) }
         }
-        Panel.EFFECTS -> clip?.let { c -> key(c.id) { val index = project.clips.indexOfFirst { it.id == c.id }; val at = if (index >= 0) (preview.time - project.startOf(index)).coerceIn(0.0, c.duration) else 0.0; ReactEffectStudioPanel(model, c, at) } }
+        Panel.EFFECTS -> clip?.let { c -> key(c.id) { val index = project.clips.indexOfFirst { it.id == c.id }; val at = if (index >= 0) (preview.time - project.startOf(index)).coerceIn(0.0, c.duration) else 0.0; ReactEffectStudioPanel(model, project, c, at) { localTime -> preview.pause(); preview.seek(project.startOf(index) + localTime) } } }
         Panel.ZOOM -> clip?.let { ZoomPanel(project, preview, it, ::slide, ::done) { next -> model.edit(next) } }
         Panel.RATIO -> {
             Chips(listOf("9:16" to "9:16", "4:5" to "4:5", "1:1" to "1:1", "16:9" to "16:9"), project.ratio) { model.edit(project.copy(ratio = it)) }
