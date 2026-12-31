@@ -222,7 +222,8 @@ jobs:
             -H "Authorization: Bearer $token" \
             -F "apk=@release/ClipFlow.apk" \
             -F "versionCode=$(jq .versionCode release/latest.json)" \
-            -F "versionName=$(jq -r .versionName release/latest.json)")
+            -F "versionName=$(jq -r .versionName release/latest.json)" \
+            -F "releaseNotes=$(jq -r .releaseNotes release/latest.json)")
           echo "::notice::Terbit $code $(cat reply.json)"
           test "$code" = 200
       - name: Periksa unduhan publik dan kecocokan dengan versi lama
