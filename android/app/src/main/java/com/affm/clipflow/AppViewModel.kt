@@ -158,6 +158,61 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         commit()
     }
 
+    /** Tambahkan satu efek baru ke stack klip yang dipilih. */
+    fun addEffect(clipId: String, type: String) {
+        val current = project ?: return
+        val clip = current.clips.firstOrNull { it.id == clipId } ?: return
+        val layer = EffectCatalog.create(type) ?: return
+        edit(current.update(clipId) { it.copy(effects = it.effects + layer.copy(end = clip.duration)) })
+    }
+
+    fun updateEffect(clipId: String, effectId: String, change: (EffectLayer) -> EffectLayer) {
+        val current = project ?: return
+        if (current.clips.none { it.id == clipId && it.effects.any { effect -> effect.id == effectId } }) return
+        edit(current.update(clipId) { clip ->
+            clip.copy(effects = clip.effects.map { if (it.id == effectId) change(it) else it })
+        })
+    }
+
+    fun setEffectParameter(clipId: String, effectId: String, parameterId: String, value: Float) {
+        updateEffect(clipId, effectId) { layer ->
+            val definition = EffectCatalog.definition(layer.type) ?: return@updateEffect layer
+            val parameter = definition.parameters.firstOrNull { it.id == parameterId } ?: return@updateEffect layer
+            layer.copy(parameters = layer.parameters + (parameterId to value.coerceIn(parameter.minimum, parameter.maximum)))
+        }
+    }
+
+    fun toggleEffect(clipId: String, effectId: String) {
+        updateEffect(clipId, effectId) { it.copy(enabled = !it.enabled) }
+    }
+
+    fun removeEffect(clipId: String, effectId: String) {
+        val current = project ?: return
+        val clip = current.clips.firstOrNull { it.id == clipId } ?: return
+        if (clip.effects.none { it.id == effectId }) return
+        edit(current.update(clipId) { it.copy(effects = it.effects.filterNot { effect -> effect.id == effectId }) })
+    }
+
+    fun moveEffect(clipId: String, effectId: String, by: Int) {
+        val current = project ?: return
+        val clip = current.clips.firstOrNull { it.id == clipId } ?: return
+        val from = clip.effects.indexOfFirst { it.id == effectId }
+        val to = from + by
+        if (from < 0 || to !in clip.effects.indices) return
+        val reordered = clip.effects.toMutableList().also { it.add(to, it.removeAt(from)) }
+        edit(current.update(clipId) { it.copy(effects = reordered) })
+    }
+
+    /** Tambahkan atau ganti keyframe parameter pada waktu lokal klip. */
+    fun setEffectKeyframe(clipId: String, effectId: String, time: Double) {
+        updateEffect(clipId, effectId) { layer ->
+            val clip = project?.clips?.firstOrNull { it.id == clipId } ?: return@updateEffect layer
+            val at = time.coerceIn(0.0, clip.duration)
+            val frame = EffectKeyframe(at, layer.valuesAt(at))
+            layer.copy(keyframes = (layer.keyframes.filterNot { kotlin.math.abs(it.time - at) < 0.001 } + frame).sortedBy { it.time })
+        }
+    }
+
     fun undo() {
         val previous = past.lastOrNull() ?: return
         future = future + (project ?: return)
