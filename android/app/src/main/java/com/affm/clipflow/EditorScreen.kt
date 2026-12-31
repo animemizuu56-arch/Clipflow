@@ -121,12 +121,29 @@ private class Preview(context: android.content.Context) {
     var musicFile: String? = null
     var time by mutableDoubleStateOf(0.0)
     var playing by mutableStateOf(false)
+    private var appliedEffectKey: Pair<String, Int>? = null
+
+    private fun applyEffects(clip: Clip?) {
+        val key = clip?.let { it.id to it.effects.hashCode() }
+        if (key == appliedEffectKey) return
+        appliedEffectKey = key
+        if (clip == null) {
+            video.setVideoEffects(emptyList())
+            return
+        }
+        var origin = Long.MIN_VALUE
+        video.setVideoEffects(EffectRenderer.build(clip) { presentationTimeUs ->
+            if (origin == Long.MIN_VALUE) origin = presentationTimeUs
+            (presentationTimeUs - origin) / 1_000_000.0 / clip.speed
+        })
+    }
 
     fun load(next: Project) {
         val previous = project
         project = next
         val shape = next.clips.map { Triple(it.file, it.start, it.end) }
         if (previous == null || previous.clips.map { Triple(it.file, it.start, it.end) } != shape) {
+            applyEffects(next.clips.firstOrNull())
             video.setMediaItems(next.clips.map { c ->
                 MediaItem.Builder().setUri(Uri.fromFile(File(c.file))).setClippingConfiguration(
                     MediaItem.ClippingConfiguration.Builder().setStartPositionMs((c.start * 1000).toLong()).setEndPositionMs((c.end * 1000).toLong()).build(),
@@ -146,6 +163,7 @@ private class Preview(context: android.content.Context) {
 
     fun applyClip() {
         val clip = project?.clips?.getOrNull(video.currentMediaItemIndex) ?: return
+        applyEffects(clip)
         if (video.playbackParameters.speed != clip.speed) video.setPlaybackSpeed(clip.speed)
         video.volume = clip.volume.coerceAtMost(1f)
     }
@@ -723,7 +741,7 @@ private fun EffectStudioPanel(model: AppViewModel, project: Project, preview: Pr
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Btn("Tambah keyframe", Modifier.weight(1f), Style.PRIMARY, icon = Ic.Diamond) { model.setEffectKeyframe(clip.id, selected.id, localTime) }
+            Btn("Tambah keyframe", Modifier.weight(1f), Style.PRIMARY, icon = Ic.Diamond, enabled = selected.type == "shake") { model.setEffectKeyframe(clip.id, selected.id, localTime) }
             Btn("Hapus keyframe", Modifier.weight(1f), Style.SECONDARY, enabled = selected.keyframes.any { kotlin.math.abs(it.time - localTime) < 0.08 }) { model.updateEffect(clip.id, selected.id) { layer -> layer.copy(keyframes = layer.keyframes.filterNot { kotlin.math.abs(it.time - localTime) < 0.08 }) } }
         }
         Txt("Playhead: ${clock(localTime)}", 12, color = Ink.muted)
@@ -735,7 +753,7 @@ private fun EffectStudioPanel(model: AppViewModel, project: Project, preview: Pr
             }
         }
     }
-    Txt("Stack, parameter, dan keyframe tersimpan. Efek visual belum aktif di preview/ekspor sampai renderer disambungkan.", 11, color = Ink.muted)
+    Txt("Renderer aktif: Blur (nilai tetap) dan Shake (keyframe). Efek lain belum dirender.", 11, color = Ink.muted)
 }
 @Composable
 private fun ZoomPanel(project: Project, preview: Preview, clip: Clip, slide: (Project) -> Unit, done: () -> Unit, edit: (Project) -> Unit) {
