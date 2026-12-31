@@ -27,6 +27,7 @@ Deno.serve(async (req: Request) => {
   const apk = form.get("apk");
   const versionCode = Number(form.get("versionCode"));
   const versionName = String(form.get("versionName") ?? "");
+  const releaseNotes = String(form.get("releaseNotes") ?? "Perbaikan stabilitas dan peningkatan performa.").slice(0, 1200);
   if (!(apk instanceof File) || !Number.isInteger(versionCode) || !/^\d+\.\d+\.\d+$/.test(versionName)) {
     return reply(400, { error: "input" });
   }
@@ -47,7 +48,7 @@ Deno.serve(async (req: Request) => {
     .map((b) => b.toString(16).padStart(2, "0")).join("");
   const file = await bucket.upload("ClipFlow.apk", bytes, { upsert: true, contentType: "application/vnd.android.package-archive", cacheControl: "60" });
   if (file.error) return reply(500, { error: file.error.message });
-  const info = { versionCode, versionName, sha256 };
+  const info = { versionCode, versionName, sha256, releaseNotes };
   const meta = await bucket.upload("latest.json", new TextEncoder().encode(JSON.stringify(info)), { upsert: true, contentType: "application/json", cacheControl: "0" });
   if (meta.error) return reply(500, { error: meta.error.message });
   return reply(200, info);
