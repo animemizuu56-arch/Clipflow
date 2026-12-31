@@ -73,7 +73,7 @@ fun EffectDemoStrip(category: String, selected: String? = null, onSelect: ((Stri
             demos.forEach { demo ->
                 val active = selected == demo.id
                 Column(
-                    Modifier.size(width = 116.dp, height = 126.dp)
+                    Modifier.size(width = 116.dp, height = 136.dp)
                         .clip(RoundedCornerShape(14.dp))
                         .background(if (active) Ink.accent.copy(alpha = 0.18f) else Ink.raised)
                         .then(if (onSelect != null) Modifier.clickable { onSelect(demo.id) } else Modifier)

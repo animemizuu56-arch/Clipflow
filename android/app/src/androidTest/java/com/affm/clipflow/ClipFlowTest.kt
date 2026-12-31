@@ -358,7 +358,7 @@ class ClipFlowTest {
         val home = rule.onNodeWithContentDescription("Beranda")
         home.performTouchInput {
             down(center)
-            repeat(10) { moveBy(Offset(width * 0.14f, 0f), 30) }
+            repeat(10) { moveBy(Offset(width * 0.115f, 0f), 30) }
         }
         rule.waitForIdle()
         shot("15-kaca-digeser")

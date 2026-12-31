@@ -228,7 +228,7 @@ private fun Lens(icons: GraphicsLayer, cellPx: Float, at: () -> Float, lift: () 
                     shape = capsule
                     clip = true
                     renderEffect = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && up > 0.01f) {
-                        bend?.effect(size.width, size.height, up * 7.dp.toPx())
+                        bend?.effect(size.width, size.height, up * 5.dp.toPx())
                     } else {
                         null
                     }
@@ -269,8 +269,8 @@ private class LensBend {
             float2 n = len > 0.001 ? a / len : float2(0.0, 0.0);
             float2 shift = n * (edge * edge * edge * bend);
             half4 c = content.eval(p - shift);
-            c.r = content.eval(p - shift * 1.18).r;
-            c.b = content.eval(p - shift * 0.82).b;
+            c.r = content.eval(p - shift * 1.05).r;
+            c.b = content.eval(p - shift * 0.95).b;
             return c;
         }
         """,
