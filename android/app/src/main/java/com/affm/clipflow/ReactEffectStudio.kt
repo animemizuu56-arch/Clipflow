@@ -5,8 +5,11 @@ import android.os.Handler
 import android.os.Looper
 import android.webkit.JavascriptInterface
 import android.webkit.WebSettings
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebView
-import android.webkit.WebViewClient
+import androidx.webkit.WebViewAssetLoader
+import androidx.webkit.WebViewClientCompat
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.runtime.Composable
@@ -23,8 +26,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Trusted, bundled React UI. Clip metadata, effect catalog and effect stack come from
- * the active native project. Playback, persistence and rendering remain native.
+ * Trusted, bundled React UI. WebViewAssetLoader serves the bundled Vite modules
+ * from an HTTPS-like origin so Android WebView can load ES modules without file:// CORS failures.
  */
 @Composable
 fun ReactEffectStudioPanel(
@@ -74,31 +77,42 @@ fun ReactEffectStudioPanel(
     AndroidView(
         modifier = Modifier.fillMaxWidth().heightIn(min = 300.dp, max = 380.dp),
         factory = { ctx ->
+            val assetLoader = WebViewAssetLoader.Builder()
+                .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(ctx))
+                .build()
             WebView(ctx).apply {
                 setBackgroundColor(Color.rgb(11, 13, 18))
                 settings.javaScriptEnabled = true
                 settings.domStorageEnabled = false
-                settings.allowFileAccess = true
+                settings.allowFileAccess = false
                 settings.allowContentAccess = false
-                settings.allowFileAccessFromFileURLs = false
-                settings.allowUniversalAccessFromFileURLs = false
                 settings.cacheMode = WebSettings.LOAD_NO_CACHE
                 settings.setSupportZoom(false)
                 isVerticalScrollBarEnabled = true
                 isHorizontalScrollBarEnabled = false
                 addJavascriptInterface(EffectStackBridge(model, clip.id, clip.duration, onSeek), "ClipFlowBridge")
-                webViewClient = object : WebViewClient() {
-                    override fun shouldOverrideUrlLoading(view: WebView, request: android.webkit.WebResourceRequest): Boolean {
+                webViewClient = object : WebViewClientCompat() {
+                    override fun shouldInterceptRequest(
+                        view: WebView,
+                        request: WebResourceRequest,
+                    ): WebResourceResponse? = assetLoader.shouldInterceptRequest(request.url)
+
+                    override fun shouldOverrideUrlLoading(
+                        view: WebView,
+                        request: WebResourceRequest,
+                    ): Boolean {
                         val target = request.url.toString()
-                        return !(target.startsWith("file:///android_asset/react-lab/") || target == "about:blank")
+                        return !(target.startsWith("https://appassets.androidplatform.net/assets/react-lab/") || target == "about:blank")
                     }
 
                     override fun onPageFinished(view: WebView, url: String) {
-                        pageReady = true
+                        if (url.startsWith("https://appassets.androidplatform.net/assets/react-lab/")) {
+                            pageReady = true
+                        }
                     }
                 }
                 webView = this
-                loadUrl("file:///android_asset/react-lab/index.html")
+                loadUrl("https://appassets.androidplatform.net/assets/react-lab/index.html")
             }
         },
         update = { view -> webView = view },

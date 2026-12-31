@@ -23,7 +23,6 @@ val copyReactLabAssets by tasks.registering(Copy::class) {
     into(reactLabAssets.map { it.dir("react-lab") })
 }
 
-
 android {
     namespace = "com.affm.clipflow"
     compileSdk = 36
@@ -32,8 +31,6 @@ android {
         applicationId = "com.affm.clipflow"
         minSdk = 26
         targetSdk = 36
-        // Naik otomatis tiap build CI supaya bisa dipasang di atas versi lama.
-        // CLIPFLOW_VERSION_CODE hanya dipakai CI untuk membuat versi "lama" saat menguji update.
         versionCode = System.getenv("CLIPFLOW_VERSION_CODE")?.toIntOrNull() ?: (100 + (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0))
         versionName = "3.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -61,7 +58,6 @@ android {
     buildTypes {
         getByName("release") {
             signingConfig = signingConfigs.getByName("release")
-            // Kode ClipFlow diacak supaya sulit dibongkar lalu disalin.
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
@@ -87,6 +83,7 @@ dependencies {
     implementation(platform("androidx.compose:compose-bom:2025.12.00"))
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.material3:material3")
+    implementation("androidx.webkit:webkit:1.14.0")
     implementation("androidx.media3:media3-transformer:1.8.0")
     implementation("androidx.media3:media3-effect:1.8.0")
     implementation("androidx.media3:media3-common:1.8.0")
