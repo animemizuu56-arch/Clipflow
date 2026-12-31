@@ -4,7 +4,6 @@ import android.graphics.Color
 import android.os.Handler
 import android.os.Looper
 import android.webkit.JavascriptInterface
-import android.webkit.WebChromeClient
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -45,13 +44,19 @@ fun ReactEffectStudioPanel(model: AppViewModel, project: Project, preview: Previ
                 settings.domStorageEnabled = false
                 settings.allowFileAccess = true
                 settings.allowContentAccess = false
+                settings.allowFileAccessFromFileURLs = false
+                settings.allowUniversalAccessFromFileURLs = false
                 settings.cacheMode = WebSettings.LOAD_NO_CACHE
                 settings.setSupportZoom(false)
                 isVerticalScrollBarEnabled = true
                 isHorizontalScrollBarEnabled = false
                 addJavascriptInterface(EffectStackBridge(model, clip.id), "ClipFlowBridge")
-                webChromeClient = WebChromeClient()
                 webViewClient = object : WebViewClient() {
+                    override fun shouldOverrideUrlLoading(view: WebView, request: android.webkit.WebResourceRequest): Boolean {
+                        val target = request.url.toString()
+                        return !(target.startsWith("file:///android_asset/react-lab/") || target == "about:blank")
+                    }
+
                     override fun onPageFinished(view: WebView, url: String) {
                         view.evaluateJavascript(
                             "window.ClipFlowReact?.setInitialEffects($initialEffects, $playhead);",
