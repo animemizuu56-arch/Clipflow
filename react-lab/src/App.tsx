@@ -30,7 +30,7 @@ export default function App(){
  useLayoutEffect(()=>{window.ClipFlowReact={
   setInitialEffects:(nativeLayers,time,clipDuration,name,label,nativeCatalog)=>{
    const next:Layer[]=nativeLayers.map((l:any)=>({id:String(l.id),type:String(l.type),enabled:l.enabled!==false,start:Number(l.start??0),end:l.end==null?clipDuration:Number(l.end),params:l.parameters??{},keyframes:Array.isArray(l.keyframes)?l.keyframes.map((k:any)=>({time:Number(k.time),values:k.values??{}})):[]}));
-   setLayers(next);setSelectedLayer(old=>old&&next.some(l=>l.id===old)?old:(next[0]?.id??null));setCurrentTime(clamp(Number(time??0),0,Math.max(.01,clipDuration)));setDuration(Math.max(.01,Number(clipDuration)||10));setProjectName(name||"Proyek ClipFlow");setClipLabel(label||"Klip aktif");
+   setLayers(next);setSelectedLayer(old=>old&&next.some(l=>l.id===old)?old:(next[0]?.id??null));if(next[0])setSelected(next[0].type);setCurrentTime(clamp(Number(time??0),0,Math.max(.01,clipDuration)));setDuration(Math.max(.01,Number(clipDuration)||10));setProjectName(name||"Proyek ClipFlow");setClipLabel(label||"Klip aktif");
    if(Array.isArray(nativeCatalog)&&nativeCatalog.length)setCatalog(nativeCatalog as Definition[]);
    setSent("Terhubung · data klip asli ClipFlow");
   },
@@ -45,7 +45,7 @@ export default function App(){
  const send=(next:Layer[])=>{setLayers(next);setSent(sendEffectStack(next)?"Tersimpan ke proyek ClipFlow":"Mode demo · Android belum terhubung")};
  const updateLayer=(id:string,fn:(l:Layer)=>Layer)=>send(layers.map(l=>l.id===id?fn(l):l));
  const add=()=>{if(!current)return;const layer=makeLayer(current,currentTime,duration);send([...layers,layer]);setSelectedLayer(layer.id)};
- const remove=(id:string)=>{const next=layers.filter(l=>l.id!==id);send(next);if(selectedLayer===id)setSelectedLayer(next[0]?.id??null)};
+ const remove=(id:string)=>{const next=layers.filter(l=>l.id!==id);send(next);if(selectedLayer===id){setSelectedLayer(next[0]?.id??null);if(next[0])setSelected(next[0].type)}};
  const seek=(time:number)=>{const t=clamp(time,0,duration);setCurrentTime(t);window.ClipFlowBridge?.seekTo(t)};
  const addKeyframe=()=>{if(!editing)return;const frame={time:currentTime,values:{...shownValues}};updateLayer(editing.id,l=>({...l,keyframes:[...l.keyframes.filter(k=>Math.abs(k.time-currentTime)>.025),frame].sort((a,b)=>a.time-b.time)}))};
  const deleteKeyframe=(id:string,time:number)=>updateLayer(id,l=>({...l,keyframes:l.keyframes.filter(k=>Math.abs(k.time-time)>.025)}));
