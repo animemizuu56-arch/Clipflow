@@ -92,7 +92,7 @@ private fun Home(model: AppViewModel) {
             key(model.tab) {
                 LazyColumn(
                     Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 16.dp), rememberLazyListState(),
-                    contentPadding = PaddingValues(top = 16.dp, bottom = 104.dp),
+                    contentPadding = PaddingValues(top = 16.dp, bottom = if (model.updater.available) 190.dp else 104.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     when (model.tab) {
@@ -104,10 +104,28 @@ private fun Home(model: AppViewModel) {
             }
         }
         val tabs = listOf(Ic.Home to "Beranda", Ic.Library to "Proyek", Ic.Settings to "Setelan")
-        TabPill(
-            tabs, model.tab.ordinal, backdrop, model.glass,
-            Modifier.align(Alignment.BottomCenter).systemBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth(),
-        ) { model.tab = Tab.entries[it] }
+        Column(
+            Modifier.align(Alignment.BottomCenter).systemBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (model.updater.available) {
+                Card(padding = 12.dp, gap = 7.dp) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Txt("Pembaruan tersedia", 14, FontWeight.Bold)
+                            Txt("Versi terbaru ClipFlow siap diunduh.", 12, color = Ink.muted)
+                        }
+                        UpdateButton(model)
+                    }
+                    Txt(model.updater.releaseNotes, 12, color = Ink.muted, lines = 3)
+                }
+            }
+            TabPill(
+                tabs, model.tab.ordinal, backdrop, model.glass,
+                Modifier.fillMaxWidth(),
+            ) { model.tab = Tab.entries[it] }
+        }
     }
 }
 
@@ -127,12 +145,6 @@ private fun LazyListScope.home(model: AppViewModel) {
             Image(painterResource(R.drawable.clipflow_logo), null, Modifier.size(34.dp))
             Spacer(Modifier.width(10.dp))
             Txt("ClipFlow", 21, FontWeight.ExtraBold)
-        }
-    }
-    if (model.updater.available) item {
-        Card {
-            Txt(model.updater.status, weight = FontWeight.Bold)
-            UpdateButton(model)
         }
     }
     item { Desk(model, model.projects.firstOrNull()) }

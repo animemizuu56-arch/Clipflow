@@ -33,6 +33,9 @@ class Updater(private val model: AppViewModel) {
     private var found: JSONObject? = null
     var available by mutableStateOf(false)
         private set
+    val releaseNotes: String
+        get() = found?.optString("releaseNotes")?.takeIf { it.isNotBlank() }
+            ?: "Perbaikan stabilitas dan peningkatan performa."
 
     private fun open(name: String): HttpURLConnection = (URL(BASE + name).openConnection() as HttpURLConnection).apply {
         connectTimeout = 15_000

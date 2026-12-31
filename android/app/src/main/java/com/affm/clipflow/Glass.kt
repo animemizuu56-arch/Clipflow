@@ -95,16 +95,20 @@ fun Modifier.frosted(source: GraphicsLayer, enabled: Boolean, radius: Dp = 22.dp
 fun TabPill(tabs: List<Pair<ImageVector, String>>, selected: Int, source: GraphicsLayer, glass: Boolean, modifier: Modifier, onSelect: (Int) -> Unit) {
     val position = remember { Animatable(selected.toFloat()) }
     var drag by remember { mutableStateOf<Float?>(null) }
-    LaunchedEffect(selected, drag) { position.animateTo(drag ?: selected.toFloat(), spring(dampingRatio = 0.72f, stiffness = 380f)) }
+    // Selama jari bergerak, indikator mengikuti koordinat sentuh secara langsung.
+    // Spring hanya berjalan setelah gesture selesai atau pilihan berubah.
+    LaunchedEffect(selected) {
+        if (drag == null) position.animateTo(selected.toFloat(), spring(dampingRatio = 0.86f, stiffness = 520f))
+    }
 
     // Kaca bisa dimainkan: cahaya mengikuti jari dan seluruh panel sedikit mengembang saat disentuh.
     var finger by remember { mutableStateOf<Offset?>(null) }
-    val press = animateFloatAsState(if (finger != null) 1f else 0f, spring(dampingRatio = 0.5f, stiffness = 420f), label = "sentuh")
+    val press = animateFloatAsState(if (finger != null) 1f else 0f, spring(dampingRatio = 0.82f, stiffness = 520f), label = "sentuh")
     BoxWithConstraints(
         modifier.height(66.dp)
             .graphicsLayer {
-                scaleX = 1f + press.value * 0.025f
-                scaleY = 1f + press.value * 0.08f
+                scaleX = 1f + press.value * 0.012f
+                scaleY = 1f + press.value * 0.018f
             }
             .pointerInput(Unit) {
                 awaitPointerEventScope {
@@ -123,9 +127,9 @@ fun TabPill(tabs: List<Pair<ImageVector, String>>, selected: Int, source: Graphi
         val cell = maxWidth / tabs.size
         val cellPx = with(LocalDensity.current) { cell.toPx() }
         Box(
-            Modifier.offset { IntOffset((position.value * cellPx).roundToInt(), 0) }.width(cell).fillMaxHeight()
+            Modifier.offset { IntOffset(((drag ?: position.value) * cellPx).roundToInt(), 0) }.width(cell).fillMaxHeight()
                 .graphicsLayer {
-                    val stretch = min(0.3f, abs(position.velocity) * 0.05f)
+                    val stretch = if (drag == null) min(0.12f, abs(position.velocity) * 0.025f) else 0f
                     scaleX = 1f + stretch
                     scaleY = 1f - stretch * 0.4f
                 }
@@ -138,7 +142,10 @@ fun TabPill(tabs: List<Pair<ImageVector, String>>, selected: Int, source: Graphi
                 detectHorizontalDragGestures(
                     onDragStart = { drag = at(it.x) },
                     onHorizontalDrag = { change, _ -> change.consume(); drag = at(change.position.x) },
-                    onDragEnd = { drag?.let { onSelect(it.roundToInt()) }; drag = null },
+                    onDragEnd = {
+                        drag?.let { onSelect(it.roundToInt()) }
+                        drag = null
+                    },
                     onDragCancel = { drag = null },
                 )
             },
