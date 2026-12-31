@@ -617,6 +617,7 @@ private fun PanelBody(
             Btn("Terapkan ke semua klip", Modifier.fillMaxWidth(), Style.SECONDARY) { model.edit(project.copy(clips = project.clips.map { it.copy(volume = c.volume) })) }
         }
         Panel.FILTER -> clip?.let { c ->
+            EffectDemoStrip("filter", c.filter) { id -> model.edit(project.update(c.id) { it.copy(filter = id) }) }
             Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
                 FILTERS.forEach { (id, filter) ->
                     Btn(filter.label, style = if (c.filter == id) Style.PRIMARY else Style.SECONDARY) { model.edit(project.update(c.id) { it.copy(filter = id) }) }
@@ -631,6 +632,7 @@ private fun PanelBody(
         }
         Panel.TEXT -> TextPanel(model, project, preview, picked, onPick, onAim, ::slide, ::done)
         Panel.JJ -> {
+            EffectDemoStrip("jj", project.jj) { id -> model.edit(project.copy(jj = id)) }
             Chips(JJ_STYLES, project.jj) { model.edit(project.copy(jj = it)) }
             if (project.jj != "mati") {
                 Txt("Kekuatan ${(project.jjPower * 100).roundToInt()}%", 13)
@@ -664,6 +666,7 @@ private fun PanelBody(
             Btn(if (c.mirror) "Batalkan cermin" else "Cerminkan", Modifier.fillMaxWidth(), Style.SECONDARY) { model.edit(project.update(c.id) { it.copy(mirror = !it.mirror) }) }
         }
         Panel.TRANSITION -> clip?.let { c ->
+            EffectDemoStrip("transition", c.transition) { id -> model.edit(project.update(c.id) { it.copy(transition = id) }) }
             val index = project.clips.indexOfFirst { it.id == c.id }
             if (index == 0) Txt("Pilih klip kedua atau setelahnya. Transisi dipasang saat klip itu masuk.", 13, color = Ink.muted)
             else {
