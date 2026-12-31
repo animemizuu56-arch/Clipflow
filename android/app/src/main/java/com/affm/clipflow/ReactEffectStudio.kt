@@ -28,8 +28,10 @@ import org.json.JSONArray
  * JavaScript is enabled only for this local asset and the narrow effect-stack bridge.
  */
 @Composable
-fun ReactEffectStudioPanel(model: AppViewModel, clip: Clip) {
+fun ReactEffectStudioPanel(model: AppViewModel, project: Project, preview: Preview, clip: Clip) {
     var webView by remember(clip.id) { mutableStateOf<WebView?>(null) }
+    val clipIndex = project.clips.indexOfFirst { it.id == clip.id }
+    val playhead = if (clipIndex >= 0) (preview.time - project.startOf(clipIndex)).coerceIn(0.0, clip.duration) else 0.0
     val initialEffects = remember(clip.effects) {
         JSONArray(clip.effects.map { it.toJson() }).toString()
     }
@@ -52,7 +54,7 @@ fun ReactEffectStudioPanel(model: AppViewModel, clip: Clip) {
                 webViewClient = object : WebViewClient() {
                     override fun onPageFinished(view: WebView, url: String) {
                         view.evaluateJavascript(
-                            "window.ClipFlowReact?.setInitialEffects($initialEffects);",
+                            "window.ClipFlowReact?.setInitialEffects($initialEffects, $playhead);",
                             null,
                         )
                     }
