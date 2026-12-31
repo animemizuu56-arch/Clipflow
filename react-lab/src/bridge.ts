@@ -2,7 +2,7 @@ export type ClipFlowEffectLayer = { id: string; type: string; enabled: boolean; 
 declare global {
  interface Window {
   ClipFlowBridge?: { postMessage: (message: string) => void };
-  ClipFlowReact?: { setInitialEffects: (layers: any[]) => void };
+  ClipFlowReact?: { setInitialEffects: (layers: any[], time: number) => void };
  }
 }
 /** Versioned JSON bridge. Android accepts EffectLayer-compatible fields. */
