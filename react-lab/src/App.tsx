@@ -30,14 +30,14 @@ export default function App(){
  useLayoutEffect(()=>{window.ClipFlowReact={
   setInitialEffects:(nativeLayers,time,clipDuration,name,label,nativeCatalog)=>{
    const next:Layer[]=nativeLayers.map((l:any)=>({id:String(l.id),type:String(l.type),enabled:l.enabled!==false,start:Number(l.start??0),end:l.end==null?clipDuration:Number(l.end),params:l.parameters??{},keyframes:Array.isArray(l.keyframes)?l.keyframes.map((k:any)=>({time:Number(k.time),values:k.values??{}})):[]}));
-   setLayers(next);setSelectedLayer(old=>old&&next.some(l=>l.id===old)?old:(next[0]?.id??null));if(next[0])setSelected(next[0].type);setCurrentTime(clamp(Number(time??0),0,Math.max(.01,clipDuration)));setDuration(Math.max(.01,Number(clipDuration)||10));setProjectName(name||"Proyek ClipFlow");setClipLabel(label||"Klip aktif");
+   setLayers(next);setSelectedLayer(old=>old&&next.some(l=>l.id===old)?old:(next[0]?.id??null));setCurrentTime(clamp(Number(time??0),0,Math.max(.01,clipDuration)));setDuration(Math.max(.01,Number(clipDuration)||10));setProjectName(name||"Proyek ClipFlow");setClipLabel(label||"Klip aktif");
    if(Array.isArray(nativeCatalog)&&nativeCatalog.length)setCatalog(nativeCatalog as Definition[]);
    setSent("Terhubung · data klip asli ClipFlow");
   },
   setPlayhead:(time)=>setCurrentTime(t=>Math.abs(t-time)>.015?time:t)
  };return()=>{delete window.ClipFlowReact}},[]);
  const list=useMemo(()=>catalog.filter(e=>active==="All"||e.category===active),[active,catalog]);
- const current=catalog.find(e=>e.id===selected)??catalog[0];
+ const current=catalog.find(e=>e.id===(layers.find(l=>l.id===selectedLayer)?.type??selected))??catalog[0];
  const editing=layers.find(l=>l.id===selectedLayer)??null;
  const definition=editing?catalog.find(e=>e.id===editing.type):undefined;
  const shownValues=editing?valuesAt(editing,currentTime):{};
@@ -57,7 +57,7 @@ export default function App(){
   <header className="topbar"><div className="brand"><span className="mark">C</span><div><b>CLIPFLOW</b><small>EDITOR / EFFECT STUDIO</small></div></div><div className="connection"><i/> {sent}</div></header>
   <section className="context"><div><span className="eyebrow">PROJECT</span><b>{projectName}</b><small>{clipLabel} · {timeLabel(duration)}</small></div><div className="playhead-readout"><small>PLAYHEAD</small><b>{timeLabel(currentTime)}</b></div></section>
   <nav className="filters">{categories.map(c=><button className={active===c?"active":""} onClick={()=>setActive(c)} key={c}>{c==="All"?"Semua":c}</button>)}</nav>
-  <section className="library"><div className="section-head"><div><span className="eyebrow">EFFECT LIBRARY</span><b>Pilih efek</b></div><small>{list.length} efek</small></div><div className="effect-rail">{list.map(e=><button key={e.id} className={"effect-tile "+(selected===e.id?"selected":"")} style={{"--fx":e.accent} as React.CSSProperties} onClick={()=>setSelected(e.id)}><span className={"effect-glyph glyph-"+e.id}><i/></span><b>{e.name}</b><small>{e.rendererReady?"Renderer aktif":"Siap dikonfigurasi"}</small></button>)}</div></section>
+  <section className="library"><div className="section-head"><div><span className="eyebrow">EFFECT LIBRARY</span><b>Pilih efek</b></div><small>{list.length} efek</small></div><div className="effect-rail">{list.map(e=><button key={e.id} className={"effect-tile "+((layers.find(l=>l.id===selectedLayer)?.type??selected)===e.id?"selected":"")} style={{"--fx":e.accent} as React.CSSProperties} onClick={()=>{setSelected(e.id);setSelectedLayer(null)}}><span className={"effect-glyph glyph-"+e.id}><i/></span><b>{e.name}</b><small>{e.rendererReady?"Renderer aktif":"Siap dikonfigurasi"}</small></button>)}</div></section>
   <section className="workspace">
    <div className="inspector" style={{"--fx":accent} as React.CSSProperties}>
     <div className="inspector-head"><div><span className="eyebrow">SELECTED EFFECT</span><h2>{definition?.name??current?.name??"Pilih efek"}</h2><p>{definition?.detail??current?.detail}</p></div><span className={definition?.rendererReady?"status ready":"status pending"}>{definition?.rendererReady?(definition.animationReady?"RENDER + KEYFRAME":"RENDER AKTIF"):"RENDER MENYUSUL"}</span></div>
