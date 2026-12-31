@@ -269,7 +269,7 @@ fun EditorScreen(model: AppViewModel) {
                 Btn("Ekspor", enabled = project.clips.isNotEmpty()) { preview.pause(); exportAsk = true }
             }
             Screen(
-                model, project, preview, current, aiming, Modifier.weight(1f),
+                model, project, preview, current, aiming, Modifier.weight(1f).offset(y = if (panel == Panel.EFFECTS) (-10).dp else 0.dp),
                 onPick = { picked = it; panel = Panel.TEXT },
                 onAim = { x, y ->
                     aiming?.let { model.track(it, x, y, preview.time) }
@@ -291,7 +291,7 @@ fun EditorScreen(model: AppViewModel) {
             )
             if (panel == Panel.NONE) Tools(model, project, preview, target, { selected = it }) { panel = it }
             else Column(
-                Modifier.fillMaxWidth().heightIn(max = 300.dp).clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)).background(Ink.card)
+                Modifier.fillMaxWidth().heightIn(max = if (panel == Panel.EFFECTS) 380.dp else 300.dp).clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)).background(Ink.card)
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
