@@ -109,7 +109,7 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 private enum class Panel(val title: String) {
-    NONE(""), SPEED("Kecepatan"), VOLUME("Suara klip"), FILTER("Filter"), ZOOM("Keyframe"), TEXT("Teks dan stiker"), MUSIC("Musik"),
+    NONE(""), SPEED("Kecepatan"), VOLUME("Suara klip"), FILTER("Filter"), EFFECTS("Effect Studio"), ZOOM("Keyframe"), TEXT("Teks dan stiker"), MUSIC("Musik"),
     RATIO("Ukuran layar"), JJ("Jedag-jedug"), ADJUST("Atur warna"), TURN("Putar"), TRANSITION("Transisi"),
 }
 
@@ -572,6 +572,7 @@ private fun Tools(model: AppViewModel, project: Project, preview: Preview, targe
         Tool(Ic.Diamond, "Keyframe", has) { preview.pause(); open(Panel.ZOOM) }
         Tool(Ic.Speed, "Kecepatan", has) { open(Panel.SPEED) }
         Tool(Ic.Filter, "Filter", has) { open(Panel.FILTER) }
+        Tool(Ic.Wand, "Efek", has) { preview.pause(); open(Panel.EFFECTS) }
         Tool(Ic.Volume, "Suara", has) { open(Panel.VOLUME) }
         Tool(Ic.Sliders, "Atur warna", has) { open(Panel.ADJUST) }
         Tool(Ic.Blend, "Transisi", has && project.clips.size > 1) { open(Panel.TRANSITION) }
@@ -625,6 +626,7 @@ private fun PanelBody(
             }
             Btn("Terapkan ke semua klip", Modifier.fillMaxWidth(), Style.SECONDARY) { model.edit(project.copy(clips = project.clips.map { it.copy(filter = c.filter) })) }
         }
+        Panel.EFFECTS -> clip?.let { c -> EffectStudioPanel(model, project, preview, c) }
         Panel.ZOOM -> clip?.let { ZoomPanel(project, preview, it, ::slide, ::done) { next -> model.edit(next) } }
         Panel.RATIO -> {
             Chips(listOf("9:16" to "9:16", "4:5" to "4:5", "1:1" to "1:1", "16:9" to "16:9"), project.ratio) { model.edit(project.copy(ratio = it)) }
@@ -682,6 +684,59 @@ private fun PanelBody(
     }
 }
 
+@Composable
+private fun EffectStudioPanel(model: AppViewModel, project: Project, preview: Preview, clip: Clip) {
+    var selectedId by remember(clip.id) { mutableStateOf(clip.effects.lastOrNull()?.id) }
+    val selected = clip.effects.firstOrNull { it.id == selectedId }
+    val definition = selected?.let { EffectCatalog.definition(it.type) }
+    val index = project.clips.indexOfFirst { it.id == clip.id }
+    val localTime = (preview.time - project.startOf(index)).coerceIn(0.0, clip.duration)
+    Txt("Efek pada klip", 13, color = Ink.muted)
+    if (clip.effects.isEmpty()) Txt("Belum ada efek. Tambahkan efek untuk membangun stack.", 13, color = Ink.muted)
+    clip.effects.forEachIndexed { effectIndex, layer ->
+        val info = EffectCatalog.definition(layer.type)
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (layer.id == selectedId) Ink.selected else Ink.bg).clickable { selectedId = layer.id }.padding(10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(Modifier.weight(1f)) { Txt(info?.name ?: layer.type, 14, FontWeight.SemiBold); Txt(if (layer.enabled) "${layer.keyframes.size} keyframe" else "Dinonaktifkan", 11, color = Ink.muted) }
+            Btn("↑", style = Style.SECONDARY, enabled = effectIndex > 0) { model.moveEffect(clip.id, layer.id, -1) }
+            Btn("↓", style = Style.SECONDARY, enabled = effectIndex < clip.effects.lastIndex) { model.moveEffect(clip.id, layer.id, 1) }
+            Btn(if (layer.enabled) "On" else "Off", style = if (layer.enabled) Style.PRIMARY else Style.SECONDARY) { model.toggleEffect(clip.id, layer.id) }
+            Btn("×", style = Style.SECONDARY) { model.removeEffect(clip.id, layer.id); selectedId = clip.effects.firstOrNull { it.id != layer.id }?.id }
+        }
+    }
+    Txt("Tambahkan efek", 13, FontWeight.Bold)
+    EffectCatalog.all.groupBy { it.category }.forEach { (category, effects) ->
+        Txt(category, 11, color = Ink.muted)
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            effects.forEach { effect -> Btn(effect.name, style = Style.SECONDARY) { model.addEffect(clip.id, effect.id); selectedId = model.project?.clips?.firstOrNull { it.id == clip.id }?.effects?.lastOrNull()?.id } }
+        }
+    }
+    if (selected != null && definition != null) {
+        Spacer(Modifier.height(4.dp)); Txt(definition.name, 15, FontWeight.Bold); Txt(definition.description, 12, color = Ink.muted)
+        var sliding by remember(selected.id) { mutableStateOf(false) }
+        definition.parameters.forEach { parameter ->
+            val value = selected.parameters[parameter.id] ?: parameter.default
+            Txt("${parameter.label}: ${"%.2f".format(value)}", 12)
+            ThinSlider(value, parameter.minimum..parameter.maximum, { if (sliding) { sliding = false; model.commit() } }) { next ->
+                val current = model.project ?: return@ThinSlider
+                if (!sliding) { model.checkpoint(); sliding = true }
+                model.change(current.update(clip.id) { c -> c.copy(effects = c.effects.map { layer -> if (layer.id == selected.id) layer.copy(parameters = layer.parameters + (parameter.id to next.coerceIn(parameter.minimum, parameter.maximum))) else layer }) })
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Btn("Tambah keyframe", Modifier.weight(1f), Style.PRIMARY, icon = Ic.Diamond) { model.setEffectKeyframe(clip.id, selected.id, localTime) }
+            Btn("Hapus keyframe", Modifier.weight(1f), Style.SECONDARY, enabled = selected.keyframes.any { kotlin.math.abs(it.time - localTime) < 0.08 }) { model.updateEffect(clip.id, selected.id) { layer -> layer.copy(keyframes = layer.keyframes.filterNot { kotlin.math.abs(it.time - localTime) < 0.08 }) } }
+        }
+        Txt("Playhead: ${clock(localTime)}", 12, color = Ink.muted)
+        selected.keyframes.sortedBy { it.time }.forEach { frame ->
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Txt("◆  ${clock(frame.time)}", 12, modifier = Modifier.weight(1f))
+                Btn("Ke sini", style = Style.SECONDARY) { preview.seek(project.startOf(index) + frame.time) }
+                Btn("Hapus", style = Style.SECONDARY) { model.updateEffect(clip.id, selected.id) { layer -> layer.copy(keyframes = layer.keyframes.filterNot { it.time == frame.time }) } }
+            }
+        }
+    }
+    Txt("Stack, parameter, dan keyframe tersimpan. Efek visual belum aktif di preview/ekspor sampai renderer disambungkan.", 11, color = Ink.muted)
+}
 @Composable
 private fun ZoomPanel(project: Project, preview: Preview, clip: Clip, slide: (Project) -> Unit, done: () -> Unit, edit: (Project) -> Unit) {
     val local = preview.time - project.startOf(project.clips.indexOfFirst { it.id == clip.id })
