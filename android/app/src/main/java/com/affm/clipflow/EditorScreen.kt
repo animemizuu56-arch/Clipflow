@@ -695,7 +695,7 @@ private fun EffectStudioPanel(model: AppViewModel, project: Project, preview: Pr
     if (clip.effects.isEmpty()) Txt("Belum ada efek. Tambahkan efek untuk membangun stack.", 13, color = Ink.muted)
     clip.effects.forEachIndexed { effectIndex, layer ->
         val info = EffectCatalog.definition(layer.type)
-        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (layer.id == selectedId) Ink.selected else Ink.bg).clickable { selectedId = layer.id }.padding(10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (layer.id == selectedId) Ink.raised else Ink.bg).clickable { selectedId = layer.id }.padding(10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Column(Modifier.weight(1f)) { Txt(info?.name ?: layer.type, 14, FontWeight.SemiBold); Txt(if (layer.enabled) "${layer.keyframes.size} keyframe" else "Dinonaktifkan", 11, color = Ink.muted) }
             Btn("↑", style = Style.SECONDARY, enabled = effectIndex > 0) { model.moveEffect(clip.id, layer.id, -1) }
             Btn("↓", style = Style.SECONDARY, enabled = effectIndex < clip.effects.lastIndex) { model.moveEffect(clip.id, layer.id, 1) }
