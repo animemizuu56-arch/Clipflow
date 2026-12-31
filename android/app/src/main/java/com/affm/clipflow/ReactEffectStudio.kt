@@ -105,7 +105,7 @@ fun ReactEffectStudioPanel(
         update = { view -> webView = view },
     )
 
-    LaunchedEffect(webView, initialEffects, playhead, clip.duration, projectName, clipLabel) {
+    LaunchedEffect(webView, initialEffects, clip.duration, projectName, clipLabel) {
         webView?.evaluateJavascript(
             "window.ClipFlowReact?.setInitialEffects($initialEffects, $playhead, ${clip.duration}, $quotedProjectName, $quotedClipLabel, $nativeCatalog);",
             null,
