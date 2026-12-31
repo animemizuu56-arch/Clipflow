@@ -8,6 +8,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -74,7 +75,7 @@ fun EffectDemoStrip(category: String, selected: String? = null, onSelect: ((Stri
                     Modifier.size(width = 116.dp, height = 126.dp)
                         .clip(RoundedCornerShape(14.dp))
                         .background(if (active) Ink.accent.copy(alpha = 0.18f) else Ink.raised)
-                        .then(if (onSelect != null) Modifier.clip(RoundedCornerShape(14.dp)) else Modifier)
+                        .then(if (onSelect != null) Modifier.clickable { onSelect(demo.id) } else Modifier)
                         .padding(7.dp),
                     verticalArrangement = Arrangement.spacedBy(5.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
