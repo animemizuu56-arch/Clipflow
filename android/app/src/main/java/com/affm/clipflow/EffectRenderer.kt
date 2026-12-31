@@ -12,7 +12,6 @@ import androidx.media3.effect.BitmapOverlay
 import androidx.media3.effect.GaussianBlur
 import androidx.media3.effect.MatrixTransformation
 import androidx.media3.effect.OverlayEffect
-import com.google.common.collect.ImmutableList
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -97,7 +96,7 @@ object EffectRenderer {
                             return bitmap
                         }
                     }
-                    rendered.add(OverlayEffect(ImmutableList.of(overlay)))
+                    rendered.add(OverlayEffect(mutableListOf(overlay)))
                 }
             }
         }
