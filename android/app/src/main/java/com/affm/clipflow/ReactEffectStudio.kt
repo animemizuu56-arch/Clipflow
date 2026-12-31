@@ -34,7 +34,7 @@ fun ReactEffectStudioPanel(model: AppViewModel, clip: Clip, playhead: Double) {
     }
 
     AndroidView(
-        modifier = Modifier.fillMaxWidth().heightIn(min = 540.dp, max = 760.dp),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 300.dp, max = 380.dp),
         factory = { ctx ->
             WebView(ctx).apply {
                 setBackgroundColor(Color.rgb(11, 13, 18))
