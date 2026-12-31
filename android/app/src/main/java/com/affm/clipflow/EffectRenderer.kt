@@ -12,6 +12,9 @@ import kotlin.math.sin
  * Saat ini Blur memakai parameter tetap; Shake membaca nilai keyframe per frame.
  */
 object EffectRenderer {
+    /** Effect types with a native preview/export implementation. */
+    val supportedTypes = setOf("blur", "shake")
+
     fun build(clip: Clip, timeInClip: (Long) -> Double): List<Effect> {
         val rendered = mutableListOf<Effect>()
 
