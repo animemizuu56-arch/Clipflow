@@ -143,8 +143,9 @@ fun TabPill(tabs: List<Pair<ImageVector, String>>, selected: Int, source: Graphi
                     onDragStart = { drag = at(it.x) },
                     onHorizontalDrag = { change, _ -> change.consume(); drag = at(change.position.x) },
                     onDragEnd = {
-                        drag?.let { onSelect(it.roundToInt()) }
+                        val destination = drag?.roundToInt()?.coerceIn(0, tabs.lastIndex)
                         drag = null
+                        if (destination != null) onSelect(destination)
                     },
                     onDragCancel = { drag = null },
                 )
