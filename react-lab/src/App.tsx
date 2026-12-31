@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useLayoutEffect, useMemo, useState } from "react";
 import { sendEffectStack } from "./bridge";
 
 type Param = { id: string; label: string; min: number; max: number; step: number; value: number };
@@ -24,7 +24,7 @@ export default function App(){
  const [layers,setLayers]=useState<Layer[]>([]);
  const [selectedLayer,setSelectedLayer]=useState<string|null>(null);
  const [sent,setSent]=useState("Menyiapkan koneksi Android…");
- useEffect(()=>{ window.ClipFlowReact={setInitialEffects:(nativeLayers: any[])=>{const next:Layer[]=nativeLayers.map((layer)=>({id:layer.id,type:layer.type,enabled:layer.enabled!==false,start:Number(layer.start??0),end:layer.end==null?null:Number(layer.end),params:layer.parameters??{},keyframes:layer.keyframes??[]}));setLayers(next);setSelectedLayer(next[0]?.id??null);setSent("Stack disinkronkan dari klip Android");}};return()=>{delete window.ClipFlowReact;};},[]);
+ useLayoutEffect(()=>{ window.ClipFlowReact={setInitialEffects:(nativeLayers: any[])=>{const next:Layer[]=nativeLayers.map((layer)=>({id:layer.id,type:layer.type,enabled:layer.enabled!==false,start:Number(layer.start??0),end:layer.end==null?null:Number(layer.end),params:layer.parameters??{},keyframes:layer.keyframes??[]}));setLayers(next);setSelectedLayer(next[0]?.id??null);setSent("Stack disinkronkan dari klip Android");}};return()=>{delete window.ClipFlowReact;};},[]);
  const list=useMemo(()=>catalog.filter(e=>active==="All"||e.category===active),[active]);
  const current=catalog.find(e=>e.id===selected)!;
  const editing=layers.find(l=>l.id===selectedLayer);
