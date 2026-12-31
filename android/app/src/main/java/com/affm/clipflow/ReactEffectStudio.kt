@@ -31,8 +31,8 @@ fun ReactEffectStudioPanel(
     model: AppViewModel,
     project: Project,
     clip: Clip,
-    preview: Preview,
     playhead: Double,
+    onSeek: (Double) -> Unit,
 ) {
     var webView by remember(clip.id) { mutableStateOf<WebView?>(null) }
     val clipIndex = project.clips.indexOfFirst { it.id == clip.id }.coerceAtLeast(0)
@@ -84,7 +84,7 @@ fun ReactEffectStudioPanel(
                 settings.setSupportZoom(false)
                 isVerticalScrollBarEnabled = true
                 isHorizontalScrollBarEnabled = false
-                addJavascriptInterface(EffectStackBridge(model, clip.id, preview), "ClipFlowBridge")
+                addJavascriptInterface(EffectStackBridge(model, clip.id, clip.duration, onSeek), "ClipFlowBridge")
                 webViewClient = object : WebViewClient() {
                     override fun shouldOverrideUrlLoading(view: WebView, request: android.webkit.WebResourceRequest): Boolean {
                         val target = request.url.toString()
@@ -130,7 +130,8 @@ fun ReactEffectStudioPanel(
 private class EffectStackBridge(
     private val model: AppViewModel,
     private val clipId: String,
-    private val preview: Preview,
+    private val clipDuration: Double,
+    private val onSeek: (Double) -> Unit,
 ) {
     private val main = Handler(Looper.getMainLooper())
 
@@ -145,10 +146,8 @@ private class EffectStackBridge(
         if (!time.isFinite()) return
         main.post {
             val project = model.project ?: return@post
-            val index = project.clips.indexOfFirst { it.id == clipId }
-            val clip = project.clips.getOrNull(index) ?: return@post
-            preview.pause()
-            preview.seek(project.startOf(index) + time.coerceIn(0.0, clip.duration))
+            if (project.clips.none { it.id == clipId }) return@post
+            onSeek(time.coerceIn(0.0, clipDuration))
         }
     }
 }
