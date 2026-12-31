@@ -65,6 +65,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -106,6 +107,7 @@ import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import java.io.File
 import kotlin.math.abs
+import kotlin.math.floor
 import kotlin.math.roundToInt
 
 private enum class Panel(val title: String) {
@@ -121,6 +123,17 @@ private class Preview(context: android.content.Context) {
     var musicFile: String? = null
     var time by mutableDoubleStateOf(0.0)
     var playing by mutableStateOf(false)
+
+    /** Posisi terbaru yang belum dikirim karena dekoder masih mencari posisi sebelumnya. */
+    private var stale = false
+
+    init {
+        video.addListener(object : Player.Listener {
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                if (playbackState == Player.STATE_READY && stale) jump()
+            }
+        })
+    }
 
     fun load(next: Project) {
         val previous = project
@@ -153,6 +166,12 @@ private class Preview(context: android.content.Context) {
     fun seek(t: Double) {
         val p = project ?: return
         time = t.coerceIn(0.0, p.duration)
+        if (!playing && video.playbackState == Player.STATE_BUFFERING) stale = true else jump()
+    }
+
+    private fun jump() {
+        stale = false
+        val p = project ?: return
         if (p.clips.isEmpty()) return
         val (i, local) = p.locate(time)
         val clip = p.clips[i]
@@ -164,6 +183,7 @@ private class Preview(context: android.content.Context) {
         val p = project ?: return
         if (p.clips.isEmpty()) return
         if (time >= p.duration - 0.05) seek(0.0)
+        if (stale) jump()
         playing = true
         video.play()
         if (p.music != null) {
@@ -227,8 +247,9 @@ fun EditorScreen(model: AppViewModel) {
     LaunchedEffect(preview, project, trimming) { if (!trimming) preview.load(project) }
     LaunchedEffect(preview, preview.playing) { while (preview.playing) withFrameMillis { preview.tick() } }
 
-    val time = preview.time.coerceAtMost(project.duration)
-    val current = project.clips.getOrNull(project.locate(time).first)
+    // Hanya berubah saat garis putih pindah klip.
+    val index by remember(preview, project) { derivedStateOf { project.locate(preview.time.coerceAtMost(project.duration)).first } }
+    val current = project.clips.getOrNull(index)
     val target = project.clips.firstOrNull { it.id == selected } ?: current
 
     BackHandler {
@@ -259,7 +280,7 @@ fun EditorScreen(model: AppViewModel) {
                 },
             )
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Txt("${clock(time)} / ${clock(project.duration)}", 13, color = Ink.muted, modifier = Modifier.weight(1f))
+                TimeLabel(preview, project.duration, Modifier.weight(1f))
                 RoundBtn(if (preview.playing) Ic.Pause else Ic.Play, if (preview.playing) "Jeda" else "Putar") {
                     if (preview.playing) preview.pause() else preview.play()
                 }
@@ -297,6 +318,12 @@ fun EditorScreen(model: AppViewModel) {
         }
         model.export?.let { ExportOverlay(model, it) }
     }
+}
+
+@Composable
+private fun TimeLabel(preview: Preview, duration: Double, modifier: Modifier) {
+    val label by remember(preview, duration) { derivedStateOf { "${clock(preview.time.coerceAtMost(duration))} / ${clock(duration)}" } }
+    Txt(label, 13, color = Ink.muted, modifier = modifier)
 }
 
 @Composable
@@ -356,8 +383,12 @@ private fun Screen(
             Alignment.Center,
         ) {
             val index = clip?.let { c -> project.clips.indexOfFirst { it.id == c.id } } ?: -1
-            val source = if (clip != null) clip.start + (preview.time - project.startOf(index)) * clip.speed else 0.0
-            val look = if (index >= 0) lookAt(project, index, preview.time, source) else Look()
+            // Dibaca di dalam lapisan dan kanvas, sehingga tiap bingkai hanya menggambar ulang.
+            fun look(): Look {
+                if (clip == null || index < 0) return Look()
+                val time = preview.time
+                return lookAt(project, index, time, clip.start + (time - project.startOf(index)) * clip.speed)
+            }
             if (clip != null) {
                 val mapping = Mapping(project, clip)
                 val turned = clip.turn % 180 != 0
@@ -365,6 +396,7 @@ private fun Screen(
                 val videoHeight = height * mapping.height
                 Box(
                     Modifier.size(width, height).graphicsLayer {
+                        val look = look()
                         scaleX = look.zoom
                         scaleY = look.zoom
                         rotationZ = look.rotation
@@ -402,6 +434,7 @@ private fun Screen(
                 }
             }
             Canvas(Modifier.fillMaxSize().semantics { contentDescription = project.texts.joinToString { it.text } }) {
+                val look = look()
                 if (look.dim > 0f) drawRect(Color.Black, alpha = look.dim)
                 if (look.flash > 0f) drawRect(Color.White, alpha = look.flash)
                 drawIntoCanvas { paintTexts(it.nativeCanvas, project, size.width.toInt(), size.height.toInt(), preview.time) }
@@ -435,20 +468,24 @@ private fun Timeline(
             }
             .semantics { contentDescription = "Garis waktu" },
     ) {
-        val screen = maxWidth
-        val center = screen / 2
+        val center = maxWidth / 2
         val half = (constraints.maxWidth / 2) / secondPx
+        // Jendela waktu yang digambar; hanya bergeser tiap setengah layar, bukan tiap bingkai.
+        val step = half.coerceAtLeast(0.5f).toDouble()
+        val page by remember(preview, step) { derivedStateOf { floor(preview.time / step).toInt() } }
+        val shownFrom = page * step - half - 1
+        val shownTo = (page + 1) * step + half + 1
+        fun xOf(t: Double): Dp = center + second * (t - preview.time).toFloat()
         var start = 0.0
         project.clips.forEach { clip ->
             val from = start
             start += clip.duration
-            val visible = from < preview.time + half + 1 && start > preview.time - half - 1
+            val visible = from < shownTo && start > shownFrom
             if (visible) key(clip.id) {
-                val x = center + second * (from - preview.time).toFloat()
                 val width = second * clip.duration.toFloat()
                 val on = clip.id == selected
                 Box(
-                    Modifier.offset { IntOffset(x.roundToPx(), 8.dp.roundToPx()) }.requiredSizeAt(width, 56.dp)
+                    Modifier.offset { IntOffset(xOf(from).roundToPx(), 8.dp.roundToPx()) }.requiredSizeAt(width, 56.dp)
                         .padding(horizontal = 1.dp).clip(RoundedCornerShape(10.dp)).background(Ink.raised)
                         .border(if (on) 2.dp else 0.dp, if (on) Color.White else Color.Transparent, RoundedCornerShape(10.dp))
                         .clickable { onSelect(clip.id) }.semantics { contentDescription = "Klip" },
@@ -457,8 +494,8 @@ private fun Timeline(
                     val count = (width / tile).toInt() + 1
                     repeat(count) { i ->
                         val offset = tile * i
-                        val absolute = x + offset
-                        if (absolute < screen && absolute + tile > 0.dp) {
+                        val tileFrom = from + offset / second
+                        if (tileFrom < shownTo && tileFrom + tile / second > shownFrom) {
                             val at = (clip.start + (offset / second) * clip.speed).toInt().coerceIn(0, clip.length.toInt())
                             Thumb(clip.file, at, Modifier.offset(x = offset).size(tile))
                         }
@@ -476,9 +513,8 @@ private fun Timeline(
                     if (clip.speed != 1f) Txt("${clip.speed}x", 11, FontWeight.Bold, modifier = Modifier.padding(6.dp).background(Color(0x99000000)).padding(horizontal = 4.dp))
                 }
                 if (on) listOf(true, false).forEach { isStart ->
-                    val edge = if (isStart) x - 14.dp else x + width - 4.dp
                     Box(
-                        Modifier.offset { IntOffset(edge.roundToPx(), 8.dp.roundToPx()) }.size(18.dp, 56.dp).clip(RoundedCornerShape(7.dp)).background(Color.White)
+                        Modifier.offset { IntOffset((if (isStart) xOf(from) - 14.dp else xOf(from) + width - 4.dp).roundToPx(), 8.dp.roundToPx()) }.size(18.dp, 56.dp).clip(RoundedCornerShape(7.dp)).background(Color.White)
                             .draggable(
                                 rememberDraggableState { delta ->
                                     val now = model.project ?: return@rememberDraggableState
@@ -507,16 +543,14 @@ private fun Timeline(
                 if (b < project.duration && x > 0 && x < size.width) drawCircle(Ink.accent, 3.dp.toPx(), Offset(x, 4.dp.toPx()))
             }
         }
-        val endX = center + second * (project.duration - preview.time).toFloat() + 16.dp
-        RoundBtn(Ic.Plus, "Tambah klip", Modifier.offset { IntOffset(endX.roundToPx(), 13.dp.roundToPx()) }) {
+        RoundBtn(Ic.Plus, "Tambah klip", Modifier.offset { IntOffset((xOf(project.duration) + 16.dp).roundToPx(), 13.dp.roundToPx()) }) {
             preview.pause()
             add.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
         }
         project.texts.forEach { item ->
-            val x = center + second * (item.start - preview.time).toFloat()
             Box(
-                Modifier.offset { IntOffset(x.roundToPx(), 70.dp.roundToPx()) }.requiredSizeAt(second * (item.end - item.start).toFloat(), 20.dp)
-                    .clip(RoundedCornerShape(6.dp)).background(Ink.accent.copy(alpha = 0.4f)).clickable { onText(item.id) },
+                Modifier.offset { IntOffset(xOf(item.start).roundToPx(), 70.dp.roundToPx()) }.requiredSizeAt(second * (item.end - item.start).toFloat(), 20.dp)
+                    .clip(RoundedCornerShape(6.dp)).background(Ink.accent.copy(alpha = 0.22f)).clickable { onText(item.id) },
             ) { Txt(item.text, 11, modifier = Modifier.padding(horizontal = 6.dp), lines = 1) }
         }
         Box(Modifier.offset { IntOffset(center.roundToPx() - 1.dp.roundToPx(), 0) }.width(2.dp).fillMaxHeight().background(Ink.cyan))
@@ -638,7 +672,7 @@ private fun PanelBody(
                 Txt("Kekuatan ${(project.jjPower * 100).roundToInt()}%", 13)
                 ThinSlider(project.jjPower, 0.3f..2f, ::done) { slide(project.copy(jjPower = it)) }
             }
-            Txt("${project.beats.count { it < project.duration }} ketukan. Titik ungu di garis waktu.", 12, color = Ink.muted)
+            Txt("${project.beats.count { it < project.duration }} ketukan. Titik putih di garis waktu.", 12, color = Ink.muted)
             Btn(if (project.music != null) "Cari ketukan dari musik" else "Cari ketukan dari suara video", Modifier.fillMaxWidth(), icon = Ic.Bolt) { preview.pause(); model.detectBeats() }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Btn("Tandai di sini", Modifier.weight(1f), Style.SECONDARY) {
@@ -720,7 +754,7 @@ private fun TextPanel(
 ) {
     var draft by remember { mutableStateOf("") }
     val keyboard = LocalSoftwareKeyboardController.current
-    val visible = project.texts.filter { preview.time >= it.start && preview.time < it.end }
+    val visible by remember(preview, project) { derivedStateOf { project.texts.filter { preview.time >= it.start && preview.time < it.end } } }
     val active = visible.firstOrNull { it.id == picked } ?: visible.lastOrNull()
     val photo = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> if (uri != null) model.addPhoto(uri, preview.time) }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -789,7 +823,20 @@ private fun Audition(music: Music) {
     val player = remember(music.file) {
         runCatching { MediaPlayer().apply { setDataSource(music.file); prepare() } }.getOrNull()
     }
-    DisposableEffect(player) { onDispose { player?.release() } }
+    val owner = LocalContext.current as ComponentActivity
+    DisposableEffect(player) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP && playing) {
+                player?.pause()
+                playing = false
+            }
+        }
+        owner.lifecycle.addObserver(observer)
+        onDispose {
+            owner.lifecycle.removeObserver(observer)
+            player?.release()
+        }
+    }
     if (player == null) {
         Txt("Musik ini tidak bisa diputar.", 13, color = Ink.bad)
         return

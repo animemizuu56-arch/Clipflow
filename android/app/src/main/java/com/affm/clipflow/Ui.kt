@@ -99,7 +99,7 @@ fun Btn(
     onClick: () -> Unit,
 ) {
     val back = if (style == Style.PRIMARY) Ink.accent else Ink.raised
-    val color = when (style) { Style.PRIMARY -> Color.White; Style.DANGER -> Ink.bad; else -> Ink.text }
+    val color = when (style) { Style.PRIMARY -> Ink.bg; Style.DANGER -> Ink.bad; else -> Ink.text }
     val touch = remember { MutableInteractionSource() }
     Row(
         modifier.bounce(touch).clip(RoundedCornerShape(13.dp)).background(back.copy(alpha = if (enabled) 1f else 0.4f)).clickable(touch, LocalIndication.current, enabled = enabled, onClick = onClick)
@@ -132,7 +132,7 @@ fun <T> Chips(options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit
             Box(
                 Modifier.weight(1f).clip(CircleShape).background(if (on) Ink.accent else Color.Transparent).clickable { onSelect(value) }.heightIn(min = 40.dp),
                 Alignment.Center,
-            ) { Txt(label, 13, FontWeight.Bold, if (on) Color.White else Ink.text, lines = 1, align = TextAlign.Center) }
+            ) { Txt(label, 13, FontWeight.Bold, if (on) Ink.bg else Ink.text, lines = 1, align = TextAlign.Center) }
         }
     }
 }

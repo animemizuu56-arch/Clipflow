@@ -23,8 +23,8 @@ object Ink {
     val line = Color(0x38FFFFFF)
     val text = Color(0xFFF8FAFC)
     val muted = Color(0xFFAAAAAA)
-    val accent = Color(0xFF303030)
-    val cyan = Color(0xFF777777)
+    val accent = Color(0xFFE9E9EC)
+    val cyan = Color(0xFFB4B4BA)
     val bad = Color(0xFFBDBDBD)
 }
 
@@ -46,7 +46,7 @@ fun ClipFlowTheme(content: @Composable () -> Unit) {
         }
     }
     val scheme = darkColorScheme(
-        primary = Ink.accent, onPrimary = Color.White, background = Ink.bg, onBackground = Ink.text,
+        primary = Ink.accent, onPrimary = Color.Black, background = Ink.bg, onBackground = Ink.text,
         surface = Ink.card, onSurface = Ink.text, onSurfaceVariant = Ink.muted, outline = Ink.line,
         surfaceContainer = Ink.card, surfaceContainerHigh = Ink.card, surfaceContainerHighest = Ink.raised,
     )

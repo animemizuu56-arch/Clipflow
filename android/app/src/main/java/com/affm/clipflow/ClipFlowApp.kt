@@ -7,6 +7,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -50,6 +51,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.graphics.layer.GraphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -71,7 +76,6 @@ fun ClipFlowApp(model: AppViewModel) {
     ClipFlowTheme {
         Surface(Modifier.fillMaxSize(), color = Ink.bg, contentColor = Ink.text) {
             Box(Modifier.fillMaxSize()) {
-                UpdateInstaller(model)
                 if (model.project != null) EditorScreen(model) else Home(model)
                 if (model.busy.isNotEmpty()) {
                     Box(Modifier.fillMaxSize().background(Color(0xCC000000)).clickable(enabled = true) {}, Alignment.Center) {
@@ -90,9 +94,6 @@ fun ClipFlowApp(model: AppViewModel) {
 private fun Home(model: AppViewModel) {
     val backdrop = rememberGraphicsLayer()
     var updatePopupDismissed by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(model.updater.available) {
-        if (model.updater.available) updatePopupDismissed = false
-    }
     BackHandler(model.tab != Tab.HOME) { model.tab = Tab.HOME }
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().backdropSource(backdrop).background(Ink.bg).glow()) {
@@ -120,7 +121,9 @@ private fun Home(model: AppViewModel) {
                 Modifier.fillMaxWidth(),
             ) { model.tab = Tab.entries[it] }
         }
-        if (model.updater.available && !updatePopupDismissed) {
+        // Kalau bisa terpasang tanpa dialog, tidak perlu ada yang ditanyakan.
+        val updater = model.updater
+        if (updater.available && updater.ready != null && !updater.silent && !updatePopupDismissed) {
             UpdatePopup(model, backdrop) { updatePopupDismissed = true }
         }
     }
@@ -128,37 +131,44 @@ private fun Home(model: AppViewModel) {
 
 /** Cahaya lembut di balik kaca, digambar langsung tanpa blur. */
 
+/** Satu kali saja: minta izin supaya versi berikutnya terpasang sendiri. */
 @Composable
-private fun UpdatePopup(model: AppViewModel, backdrop: androidx.compose.ui.graphics.layer.GraphicsLayer, onDismiss: () -> Unit) {
-    LaunchedEffect(model.updater.ready) {
-        if (model.updater.ready != null) onDismiss()
-    }
-    androidx.compose.ui.window.Dialog(
-        onDismissRequest = onDismiss,
-        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = true),
+private fun UpdatePopup(model: AppViewModel, backdrop: GraphicsLayer, onDismiss: () -> Unit) {
+    val updater = model.updater
+    val permit = rememberInstallPermission(model)
+    BackHandler(onBack = onDismiss)
+    Box(
+        Modifier.fillMaxSize().background(Color(0xB3000000)).pointerInput(Unit) { detectTapGestures { onDismiss() } },
+        Alignment.Center,
     ) {
         Column(
-            Modifier.fillMaxWidth().widthIn(max = 380.dp).padding(horizontal = 22.dp)
+            Modifier.padding(horizontal = 24.dp).widthIn(max = 380.dp).fillMaxWidth()
                 .frosted(backdrop, model.glass, 28.dp)
+                .pointerInput(Unit) { detectTapGestures { } }
                 .padding(22.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Txt("UPDATE TERSEDIA", 11, FontWeight.Bold, Ink.muted)
-                    Txt("ClipFlow versi baru", 21, FontWeight.ExtraBold)
-                    Txt(model.updater.status, 12, color = Ink.muted)
+                    Txt("ClipFlow ${updater.versionName} sudah siap", 20, FontWeight.ExtraBold)
+                    Txt(
+                        if (updater.allowed) "Tekan Pasang. Aplikasi tertutup sebentar, lalu buka lagi."
+                        else if (android.os.Build.VERSION.SDK_INT >= 31) "Aktifkan izin sekali saja. Setelah itu versi baru terpasang sendiri."
+                        else "Aktifkan izin sekali saja supaya ClipFlow bisa memasang versi baru.",
+                        13, color = Ink.muted,
+                    )
                 }
+                Spacer(Modifier.width(10.dp))
                 Icon(Ic.Download, null, Modifier.size(28.dp), Ink.text)
             }
             Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.12f)))
-            Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                Txt("Yang diperbarui", 14, FontWeight.Bold)
-                Txt(model.updater.releaseNotes, 13, color = Ink.muted)
-            }
+            Txt(updater.releaseNotes, 13, color = Ink.muted)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Btn("Nanti", Modifier.weight(1f), Style.SECONDARY) { onDismiss() }
-                Box(Modifier.weight(1.25f)) { UpdateButton(model) }
+                Btn(if (updater.allowed) "Pasang" else "Izinkan", Modifier.weight(1.25f)) {
+                    onDismiss()
+                    if (updater.allowed) updater.install() else permit()
+                }
             }
         }
     }
@@ -169,7 +179,7 @@ private fun Modifier.glow() = drawBehind {
         val center = Offset(size.width * x, size.height * y)
         drawCircle(Brush.radialGradient(listOf(color, Color.Transparent), center, size.width), size.width, center)
     }
-    light(Ink.accent.copy(alpha = 0.22f), 0f, 0f)
+    light(Color.White.copy(alpha = 0.07f), 0f, 0f)
     light(Ink.cyan.copy(alpha = 0.10f), 1f, 0.95f)
 }
 
@@ -179,6 +189,15 @@ private fun LazyListScope.home(model: AppViewModel) {
             Image(painterResource(R.drawable.clipflow_logo), null, Modifier.size(34.dp))
             Spacer(Modifier.width(10.dp))
             Txt("ClipFlow", 21, FontWeight.ExtraBold)
+        }
+    }
+    if (model.updater.available && model.updater.ready != null && model.updater.silent) item {
+        Card(padding = 14.dp, gap = 8.dp) {
+            Txt("Versi baru siap", 15, FontWeight.Bold)
+            Txt("Terpasang sendiri saat kamu keluar dari ClipFlow.", 13, color = Ink.muted)
+            Btn(if (model.updater.installing) "Memasang..." else "Pasang sekarang", Modifier.fillMaxWidth(), Style.SECONDARY, enabled = !model.updater.installing) {
+                model.updater.install()
+            }
         }
     }
     item { Desk(model, model.projects.firstOrNull()) }
@@ -315,7 +334,7 @@ private fun LazyListScope.settings(model: AppViewModel) {
         }
     }
     item {
-        val size by produceState(0L, model.projects) { value = model.store.size() }
+        val size by produceState(0L, model.projects) { value = withContext(Dispatchers.IO) { model.store.size() } }
         Card {
             Txt("Penyimpanan", weight = FontWeight.Bold)
             Txt("${model.projects.size} proyek memakai ${size / 1048576} MB.", 13, color = Ink.muted)

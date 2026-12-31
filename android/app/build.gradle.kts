@@ -13,8 +13,9 @@ android {
         minSdk = 26
         targetSdk = 36
         // Naik otomatis tiap build CI supaya bisa dipasang di atas versi lama.
-        versionCode = 100 + (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0)
-        versionName = "3.0.0"
+        // CLIPFLOW_VERSION_CODE hanya dipakai CI untuk membuat versi "lama" saat menguji update.
+        versionCode = System.getenv("CLIPFLOW_VERSION_CODE")?.toIntOrNull() ?: (100 + (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0))
+        versionName = "3.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

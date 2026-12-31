@@ -118,9 +118,29 @@ jobs:
           python3 - <<'PY'
           import hashlib, json, os
           apk = open("release/ClipFlow.apk", "rb").read()
-          info = {"versionCode": 100 + int(os.environ["GITHUB_RUN_NUMBER"]), "versionName": "3.0.0", "sha256": hashlib.sha256(apk).hexdigest(), "releaseNotes": "Liquid Glass lebih responsif saat digeser; animasi sentuh lebih lembut; pemberitahuan update menampilkan ringkasan perubahan; perbaikan penyimpanan proyek dan media."}
+          info = {"versionCode": 100 + int(os.environ["GITHUB_RUN_NUMBER"]), "versionName": "3.1.0", "sha256": hashlib.sha256(apk).hexdigest(), "releaseNotes": "Kaca navigasi melengkung dan mengambang saat digeser. Update terpasang otomatis. Logo baru gunting dan bingkai film. Editor lebih ringan saat memutar dan menggeser."}
           json.dump(info, open("release/latest.json", "w"))
           PY
+
+      - name: Versi "lama" untuk menguji update otomatis
+        working-directory: android
+        env:
+          CLIPFLOW_VERSION_CODE: "1"
+          CLIPFLOW_KEYSTORE_PATH: ${{ runner.temp }}/clipflow-release.jks
+          CLIPFLOW_STORE_PASSWORD: ${{ secrets.CLIPFLOW_STORE_PASSWORD }}
+          CLIPFLOW_KEY_ALIAS: ${{ secrets.CLIPFLOW_KEY_ALIAS }}
+          CLIPFLOW_KEY_PASSWORD: ${{ secrets.CLIPFLOW_KEY_PASSWORD }}
+        run: |
+          gradle assembleRelease
+          mkdir ../lama
+          cp app/build/outputs/apk/release/app-release.apk ../lama/ClipFlow-lama.apk
+
+      - name: Upload versi "lama"
+        uses: actions/upload-artifact@v4
+        with:
+          name: ClipFlow-uji-lama
+          path: lama/
+          retention-days: 3
 
       - name: Upload berkas rilis
         uses: actions/upload-artifact@v4
@@ -133,7 +153,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: ClipFlow-release-apk
-          path: android/app/build/outputs/apk/release/app-release.apk
+          path: release/ClipFlow.apk
           if-no-files-found: error
           retention-days: 30
 
@@ -162,6 +182,10 @@ jobs:
         with:
           name: ClipFlow-rilis
           path: rilis
+      - uses: actions/download-artifact@v4
+        with:
+          name: ClipFlow-uji-lama
+          path: lama
       - name: Uji di emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -180,7 +204,7 @@ jobs:
         run: |
           mkdir shots
           find android/app/build/outputs -name '*.png' -path '*additional_output*' -exec cp {} shots/ \;
-          cp rilis-buka.png shots/ 2>/dev/null || true
+          cp rilis-buka.png rilis-update.png shots/ 2>/dev/null || true
           # Ikutkan hasil tes mentah (jejak kegagalan lengkap) untuk diperiksa.
           find android/app/build/outputs/androidTest-results -name '*.xml' -exec cp {} shots/ \;
           ls shots/* >/dev/null 2>&1 || exit 0

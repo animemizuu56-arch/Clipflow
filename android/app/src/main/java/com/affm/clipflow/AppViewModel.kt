@@ -3,6 +3,8 @@ package com.affm.clipflow
 import android.app.Application
 import android.content.Context
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import android.widget.Toast
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -13,6 +15,7 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.Executors
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -55,8 +58,30 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val canUndo get() = past.isNotEmpty()
     val canRedo get() = future.isNotEmpty()
 
+    /** Proyek ditulis di satu utas tersendiri, berurutan, supaya layar tidak tersendat. */
+    private val disk = Executors.newSingleThreadExecutor()
+    private val main = Handler(Looper.getMainLooper())
+
     init {
+        InstallReceiver.onFailure = { updater.installFailed() }
+        updater.refreshPermission()
+        val last = prefs.getInt("version", 0)
+        if (last != 0 && last < BuildConfig.VERSION_CODE) toast("ClipFlow sudah diperbarui ke versi ${BuildConfig.VERSION_NAME}.")
+        prefs.edit().putInt("version", BuildConfig.VERSION_CODE).apply()
         updater.check(quiet = true)
+    }
+
+    override fun onCleared() {
+        InstallReceiver.onFailure = null
+        disk.shutdown()
+    }
+
+    /** Aplikasi ditinggalkan: waktu yang aman untuk memasang pembaruan bila tidak ada pekerjaan. */
+    fun left() {
+        if (project == null && busy.isEmpty() && export == null) {
+            // Tunggu sampai penulisan proyek selesai.
+            disk.execute { main.post { updater.installIfSilent() } }
+        }
     }
 
     fun toast(message: String) = Toast.makeText(getApplication(), message, Toast.LENGTH_SHORT).show()
@@ -128,11 +153,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun close() {
         project = null
-        projects = store.load()
     }
 
     private fun save(next: Project) {
-        store.save(next)
+        disk.execute {
+            runCatching { store.save(next) }.onFailure {
+                android.util.Log.e("ClipFlow", "Simpan", it)
+                main.post { toast("Proyek gagal disimpan. Periksa ruang penyimpanan.") }
+            }
+        }
         projects = listOf(next) + projects.filterNot { it.id == next.id }
     }
 
@@ -311,7 +340,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun delete(target: Project) {
-        store.delete(target.id)
+        disk.execute { store.delete(target.id) }
         projects = projects.filterNot { it.id == target.id }
     }
 

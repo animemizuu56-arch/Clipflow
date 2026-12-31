@@ -352,6 +352,22 @@ class ClipFlowTest {
         shot("04-setelan")
     }
 
+    /** Lensa kaca terangkat saat digeser dan pindah ke tab tempat jari dilepas. */
+    @Test
+    fun kacaNavigasiDigeser() {
+        val home = rule.onNodeWithContentDescription("Beranda")
+        home.performTouchInput {
+            down(center)
+            repeat(10) { moveBy(Offset(width * 0.14f, 0f), 30) }
+        }
+        rule.waitForIdle()
+        shot("15-kaca-digeser")
+        home.performTouchInput { up() }
+        rule.waitForIdle()
+        assertEquals(Tab.PROJECTS, model.tab)
+        shot("16-kaca-dilepas")
+    }
+
     @Test
     fun editorPisahUrungkanDanTeks() {
         buka()
