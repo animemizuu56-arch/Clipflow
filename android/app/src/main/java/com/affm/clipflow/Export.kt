@@ -109,6 +109,8 @@ object Exporter {
             }
         }
         fun look(t: Double) = lookAt(project, index, t, clip.start + (t - offset) * clip.speed)
+        val effectTime = clock()
+        effects.addAll(EffectRenderer.build(clip) { us -> effectTime(us) - offset })
 
         val joined = clip.transition != "tidak" || project.clips.getOrNull(index + 1)?.transition.let { it != null && it != "tidak" }
         val moving = clip.keyframes.isNotEmpty() || project.jj != "mati" || joined
