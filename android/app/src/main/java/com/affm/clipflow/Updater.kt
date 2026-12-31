@@ -3,7 +3,11 @@ package com.affm.clipflow
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings as AndroidSettings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -119,7 +123,7 @@ class Updater(private val model: AppViewModel) {
             }
             busy = false
             ready = result.getOrNull()
-            status = if (ready != null) "Unduhan selesai. Tekan Pasang." else "Unduhan gagal atau file tidak utuh. Coba lagi."
+            status = if (ready != null) "Unduhan selesai. Membuka pemasang Android..." else "Unduhan gagal atau file tidak utuh. Coba lagi."
         }
     }
 
@@ -129,23 +133,47 @@ class Updater(private val model: AppViewModel) {
 }
 
 @Composable
+fun UpdateInstaller(model: AppViewModel) {
+    val context = LocalContext.current
+    var pendingFile by remember { mutableStateOf<File?>(null) }
+
+    fun openInstaller(file: File) {
+        val uri = FileProvider.getUriForFile(context, context.packageName + ".files", file)
+        context.startActivity(
+            Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),
+        )
+    }
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) {
+        val file = pendingFile
+        if (file != null && context.packageManager.canRequestPackageInstalls()) {
+            openInstaller(file)
+        } else if (file != null) {
+            model.toast("Izin pemasangan belum diberikan. Aktifkan izin untuk melanjutkan.")
+        }
+    }
+
+    LaunchedEffect(model.updater.ready) {
+        val file = model.updater.ready ?: return@LaunchedEffect
+        pendingFile = file
+        if (context.packageManager.canRequestPackageInstalls()) {
+            openInstaller(file)
+        } else {
+            permissionLauncher.launch(
+                Intent(AndroidSettings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + context.packageName)),
+            )
+        }
+    }
+}
+
+@Composable
 fun UpdateButton(model: AppViewModel) {
     val updater = model.updater
-    val context = LocalContext.current
-    val file = updater.ready
     when {
-        file != null -> Btn("Pasang", icon = Ic.Download) {
-            if (!context.packageManager.canRequestPackageInstalls()) {
-                model.toast("Izinkan ClipFlow memasang aplikasi, lalu tekan Pasang lagi.")
-                context.startActivity(Intent(AndroidSettings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + context.packageName)))
-            } else {
-                val uri = FileProvider.getUriForFile(context, context.packageName + ".files", file)
-                context.startActivity(
-                    Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
-                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),
-                )
-            }
-        }
+        updater.ready != null -> Txt("Unduhan selesai · membuka pemasang Android", 12, color = Ink.muted)
         updater.available -> Btn(if (updater.busy) "Mengunduh..." else "Perbarui", icon = Ic.Download, enabled = !updater.busy) { updater.download() }
         else -> Btn("Cek pembaruan", style = Style.SECONDARY, enabled = !updater.busy) { updater.check() }
     }
