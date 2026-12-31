@@ -1,3 +1,8 @@
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+    id("org.jetbrains.kotlin.plugin.compose")
+}
 
 val repositoryRoot = rootProject.projectDir.parentFile
 val reactLabDirectory = File(repositoryRoot, "react-lab")
@@ -18,11 +23,6 @@ val copyReactLabAssets by tasks.registering(Copy::class) {
     into(reactLabAssets.map { it.dir("react-lab") })
 }
 
-plugins {
-    id("com.android.application")
-    id("org.jetbrains.kotlin.android")
-    id("org.jetbrains.kotlin.plugin.compose")
-}
 
 android {
     namespace = "com.affm.clipflow"
