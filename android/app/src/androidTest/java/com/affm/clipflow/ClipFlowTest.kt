@@ -85,7 +85,10 @@ class ClipFlowTest {
     private fun tool(text: String) {
         val group = groups.entries.firstOrNull { text in it.value }?.key
         if (group != null && rule.onAllNodesWithText(text).fetchSemanticsNodes().isEmpty()) tap("Grup $group")
-        rule.onAllNodesWithText(text).onLast().performScrollTo().performClick()
+        val node = rule.onAllNodesWithText(text).onLast()
+        // Kisi alat tidak bisa digulir; isi panel bisa.
+        runCatching { node.performScrollTo() }
+        node.performClick()
         rule.waitForIdle()
     }
 
