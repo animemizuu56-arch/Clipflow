@@ -134,15 +134,19 @@ internal class Preview(context: android.content.Context) {
     var time by mutableDoubleStateOf(0.0)
     var playing by mutableStateOf(false)
     private var appliedEffectKey: Pair<String, Int>? = null
+    private var processing = false
 
     private fun applyEffects(clip: Clip?) {
         val key = clip?.let { it.id to it.effects.hashCode() }
         if (key == appliedEffectKey) return
         appliedEffectKey = key
-        if (clip == null) {
-            video.setVideoEffects(emptyList())
+        // Jalur olah video hanya dinyalakan bila ada efek klip: tanpa itu bingkai terakhir tetap
+        // tampil saat ukuran pratinjau berubah. Sekali menyala, tetap dipakai dan dikosongkan.
+        if (clip == null || clip.effects.isEmpty()) {
+            if (processing) video.setVideoEffects(emptyList())
             return
         }
+        processing = true
         var origin = Long.MIN_VALUE
         video.setVideoEffects(EffectRenderer.build(clip) { presentationTimeUs ->
             if (origin == Long.MIN_VALUE) origin = presentationTimeUs
@@ -205,6 +209,13 @@ internal class Preview(context: android.content.Context) {
         val clip = p.clips[i]
         video.seekTo(i, (local * clip.speed * 1000).toLong().coerceAtMost(((clip.end - clip.start) * 1000).toLong() - 1))
         applyClip()
+    }
+
+    /** Gambar ulang bingkai saat dijeda. Geser 1 md karena ExoPlayer mengabaikan lompatan ke posisi yang sama. */
+    fun refresh() {
+        if (playing || video.mediaItemCount == 0 || video.playbackState != Player.STATE_READY) return
+        val at = video.currentPosition
+        video.seekTo(if (at > 0) at - 1 else 1)
     }
 
     fun play() {
@@ -467,6 +478,10 @@ private fun Screen(
             // selagi efek aktif bingkainya disalin ke gambar biasa lalu gambar itu yang diolah shader.
             var surface by remember { mutableStateOf<TextureView?>(null) }
             var frame by remember { mutableStateOf<ImageBitmap?>(null) }
+            LaunchedEffect(width, height, surface) {
+                delay(250)
+                preview.refresh()
+            }
             val activeNow by rememberUpdatedState({ look().fx.active })
             LaunchedEffect(gpu, surface, preview.playing) {
                 val view = surface
