@@ -21,6 +21,8 @@ import kotlinx.coroutines.withContext
 
 /** Penyimpanan proyek: tiap proyek satu folder berisi project.json dan salinan medianya. */
 class Store(private val context: Context) {
+    private val PHOTO_SECONDS = 12.0
+
     private val root get() = File(context.filesDir, "projects").apply { mkdirs() }
     fun folder(id: String) = File(root, id).apply { mkdirs() }
 
@@ -87,6 +89,61 @@ class Store(private val context: Context) {
             file.delete()
             throw error
         }
+    }
+
+    fun isPicture(uri: Uri): Boolean =
+        context.contentResolver.getType(uri)?.startsWith("image/") == true || name(uri).substringAfterLast('.').lowercase() in setOf("jpg", "jpeg", "png", "webp", "heic")
+
+    /** Foto diluruskan sesuai EXIF, diperkecil secukupnya, lalu dijadikan klip video diam. */
+    suspend fun picture(projectId: String, uri: Uri): Clip {
+        val directory = folder(projectId)
+        val image = File(directory, newId() + ".jpg")
+        val output = File(directory, newId() + ".mp4")
+        try {
+            val (width, height) = withContext(Dispatchers.IO) {
+                val bitmap = decode(uri)
+                FileOutputStream(image).use { bitmap.compress(Bitmap.CompressFormat.JPEG, 94, it) }
+                val scale = minOf(1f, 1920f / maxOf(bitmap.width, bitmap.height))
+                // Ukuran kelipatan 16 diterima semua pengode video.
+                fun fit(v: Int) = ((v * scale).toInt() / 16 * 16).coerceAtLeast(64)
+                fit(bitmap.width) to fit(bitmap.height)
+            }
+            Exporter.stillVideo(context, image, width, height, PHOTO_SECONDS, output)
+            return Clip(file = output.path, length = PHOTO_SECONDS, end = 3.0, width = width, height = height, photo = true)
+        } catch (e: Exception) {
+            output.delete()
+            throw e
+        } finally {
+            image.delete()
+        }
+    }
+
+    private fun decode(uri: Uri): Bitmap {
+        if (Build.VERSION.SDK_INT >= 28) {
+            return android.graphics.ImageDecoder.decodeBitmap(android.graphics.ImageDecoder.createSource(context.contentResolver, uri)) { decoder, info, _ ->
+                decoder.allocator = android.graphics.ImageDecoder.ALLOCATOR_SOFTWARE
+                decoder.setTargetSampleSize((maxOf(info.size.width, info.size.height) / 2400).coerceAtLeast(1))
+            }
+        }
+        val options = android.graphics.BitmapFactory.Options()
+        options.inJustDecodeBounds = true
+        context.contentResolver.openInputStream(uri)!!.use { android.graphics.BitmapFactory.decodeStream(it, null, options) }
+        options.inSampleSize = (maxOf(options.outWidth, options.outHeight) / 2400).coerceAtLeast(1)
+        options.inJustDecodeBounds = false
+        return requireNotNull(context.contentResolver.openInputStream(uri)!!.use { android.graphics.BitmapFactory.decodeStream(it, null, options) }) { "Foto tidak bisa dibuka." }
+    }
+
+    fun savePicture(bitmap: Bitmap): Boolean {
+        val values = ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, "ClipFlow-${System.currentTimeMillis()}.jpg")
+            put(MediaStore.MediaColumns.MIME_TYPE, "image/jpeg")
+            if (Build.VERSION.SDK_INT >= 29) put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/ClipFlow")
+        }
+        val resolver = context.contentResolver
+        return runCatching {
+            val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)!!
+            resolver.openOutputStream(uri)!!.use { bitmap.compress(Bitmap.CompressFormat.JPEG, 95, it) }
+        }.isSuccess
     }
 
     fun clip(projectId: String, uri: Uri): Clip {

@@ -16,7 +16,7 @@ data class Word(val text: String, val start: Double, val end: Double)
 /** Subtitle otomatis: suara diambil di HP, dipotong per menit, lalu ditulis oleh AI di server. */
 object Subtitles {
     const val MAX_SECONDS = 600.0
-    private const val PIECE_US = 60_000_000L
+    private const val PIECE_US = 30_000_000L
 
     /** Kumpulkan kata menjadi baris pendek yang enak dibaca. */
     fun lines(words: List<Word>, duration: Double): List<TextItem> {
@@ -36,6 +36,28 @@ object Subtitles {
         }.filter { it.end > it.start }
     }
 
+    /**
+     * Baris lirik ketikan sendiri diberi waktu: mengikuti penanda bila cukup, kalau tidak dibagi
+     * sesuai panjang baris di rentang ucapan yang sudah terdeteksi (atau seluruh video).
+     */
+    fun fromText(text: String, markers: List<Double>, duration: Double, found: List<TextItem>): List<TextItem> {
+        val rows = text.lines().map { it.trim() }.filter { it.isNotEmpty() }
+        if (rows.isEmpty() || duration <= 0) return emptyList()
+        val from = found.minOfOrNull { it.start } ?: 0.0
+        val until = found.maxOfOrNull { it.end } ?: duration
+        val starts = if (markers.size >= rows.size) markers.take(rows.size) else {
+            val total = rows.sumOf { it.length }.toDouble()
+            var passed = 0
+            rows.map { row -> (from + (until - from) * passed / total).also { passed += row.length } }
+        }
+        val last = if (markers.size > rows.size) markers[rows.size] else maxOf(until, starts.last() + 2.0)
+        val style = found.firstOrNull()
+        return rows.mapIndexed { i, row ->
+            val end = minOf(starts.getOrNull(i + 1) ?: last, duration)
+            TextItem(text = row.take(120), start = starts[i], end = end, y = style?.y ?: 0.8f, size = style?.size ?: 0.055f, color = style?.color ?: 0xFFFFFFFF, sub = true)
+        }.filter { it.end > it.start }
+    }
+
     suspend fun make(context: Context, project: Project, fromMusic: Boolean, language: String, status: (String) -> Unit): List<TextItem> {
         val folder = File(context.cacheDir, "subtitle").apply { mkdirs() }
         try {
@@ -48,7 +70,14 @@ object Subtitles {
                 status("Menulis subtitle ${i + 1}/${pieces.size}...")
                 val answer = withContext(Dispatchers.IO) {
                     try {
-                        Cloud.post("/subtitle?bahasa=$language", file.readBytes(), "audio/mp4")
+                        var reply = Cloud.post("/subtitle?bahasa=$language", file.readBytes(), "audio/mp4")
+                        // Server membatasi permintaan per menit; audio panjang menunggu sebentar.
+                        var tries = 0
+                        while (reply.optString("error").startsWith("Terlalu cepat") && tries++ < 5) {
+                            kotlinx.coroutines.delay(15_000)
+                            reply = Cloud.post("/subtitle?bahasa=$language", file.readBytes(), "audio/mp4")
+                        }
+                        reply
                     } catch (e: IOException) {
                         throw IOException(Cloud.explain(e), e)
                     }
@@ -65,7 +94,7 @@ object Subtitles {
         }
     }
 
-    /** Potong berkas AAC per 60 detik tanpa mengodekan ulang. Hasil: berkas dan detik mulainya. */
+    /** Potong berkas AAC per 30 detik tanpa mengodekan ulang. Hasil: berkas dan detik mulainya. */
     private fun split(source: File, folder: File): List<Pair<File, Double>> {
         val extractor = MediaExtractor()
         val pieces = mutableListOf<Pair<File, Double>>()

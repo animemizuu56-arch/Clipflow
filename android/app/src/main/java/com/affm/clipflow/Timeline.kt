@@ -229,7 +229,7 @@ internal fun Timeline(
         }
         RoundBtn(Ic.Plus, "Tambah klip", Modifier.offset { IntOffset((xOf(project.duration) + 16.dp).roundToPx(), (videoTop + 3.dp).roundToPx()) }) {
             preview.pause()
-            add.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
+            add.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
         }
         project.music?.let { music ->
             Box(
@@ -257,8 +257,8 @@ internal fun Timeline(
             project.markers.forEach { m ->
                 val x = center.toPx() + secondPx * (m - now).toFloat()
                 if (x > 0 && x < size.width) {
-                    drawRect(MARK.copy(alpha = 0.75f), Offset(x - 0.75.dp.toPx(), 0f), Size(1.5.dp.toPx(), size.height))
-                    drawCircle(MARK, 4.dp.toPx(), Offset(x, 16.dp.toPx()))
+                    drawRect(MARK, Offset(x - 0.75.dp.toPx(), 12.dp.toPx()), Size(1.5.dp.toPx(), 10.dp.toPx()))
+                    drawCircle(MARK, 3.5.dp.toPx(), Offset(x, 14.dp.toPx()))
                 }
             }
             if (project.jj != "mati") project.beats.forEach { b ->

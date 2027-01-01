@@ -92,9 +92,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Buat proyek baru dari video terpilih; autoCut langsung membuang jeda hening. */
-    fun create(uris: List<Uri>, autoCut: Boolean = false) {
+    fun create(uris: List<Uri>, autoCut: Boolean = false, jj: Boolean = false) {
         if (uris.isEmpty() || busy.isNotEmpty()) return
-        busy = "Menyiapkan video..."
+        busy = "Menyiapkan media..."
         viewModelScope.launch {
             val id = newId()
             val clips = import(id, uris)
@@ -103,8 +103,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 var next = Project(id = id, name = name, clips = clips)
                 val first = clips.first()
                 if (first.width > first.height) next = next.copy(ratio = "16:9")
+                // JJ instan: preset pro, ketukan tetap, tiap gambar dua detik.
+                if (jj) next = next.copy(ratio = "9:16", jj = "pro", beats = steadyBeats()).fitToBeats(4)
                 open(next)
                 save(next)
+                startOnJj = jj
                 if (autoCut) clips.forEach { cut(it.id) }
             } else {
                 store.delete(id)
@@ -114,15 +117,39 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private suspend fun import(projectId: String, uris: List<Uri>): List<Clip> = uris.mapNotNull { uri ->
-        runCatching { withContext(Dispatchers.IO) { store.clip(projectId, uri) } }
-            .onFailure { toast(if (it is IllegalArgumentException) it.message.orEmpty() else "Video tidak bisa dibuka.") }
+        runCatching { if (store.isPicture(uri)) store.picture(projectId, uri) else withContext(Dispatchers.IO) { store.clip(projectId, uri) } }
+            .onFailure { toast(if (it is IllegalArgumentException) it.message.orEmpty() else "File tidak bisa dibuka.") }
             .getOrNull()
+    }
+
+    /** Proyek baru langsung membuka panel JJ. */
+    var startOnJj = false
+
+    private fun steadyBeats() = (0 until 600).map { it * 0.5 }
+
+    /** Pilih gaya JJ; bila belum ada ketukan, cari dari musik atau pakai ketukan tetap. */
+    fun chooseJj(style: String) {
+        val now = project ?: return
+        val none = now.beats.isEmpty() && style != "mati"
+        edit(now.copy(jj = style, beats = if (none && now.music == null) steadyBeats() else now.beats))
+        if (none && now.music != null) detectBeats()
+    }
+
+    fun savePhoto(at: Double) {
+        val current = project ?: return
+        if (busy.isNotEmpty() || current.clips.isEmpty()) return
+        busy = "Menyimpan foto..."
+        viewModelScope.launch {
+            val ok = runCatching { store.savePicture(Exporter.frame(getApplication(), current, at)) }.getOrDefault(false)
+            busy = ""
+            toast(if (ok) "Foto tersimpan di galeri, folder Pictures/ClipFlow." else "Foto gagal disimpan.")
+        }
     }
 
     fun addClips(uris: List<Uri>) {
         val id = project?.id ?: return
         if (uris.isEmpty()) return
-        busy = "Menambahkan video..."
+        busy = "Menambahkan media..."
         viewModelScope.launch {
             val clips = import(id, uris)
             project?.takeIf { it.id == id }?.let { edit(it.copy(clips = it.clips + clips)) }
@@ -379,6 +406,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     var subtitleError by mutableStateOf("")
+
+    /** Lirik yang diketik sendiri, satu baris per subtitle. */
+    fun useLyrics(text: String) {
+        val now = project ?: return
+        val lines = Subtitles.fromText(text, now.markers, now.duration, now.texts.filter { it.sub })
+        if (lines.isEmpty()) return
+        edit(now.copy(texts = now.texts.filterNot { it.sub } + lines))
+        toast("${lines.size} baris dipasang.")
+    }
 
     fun addShape(shape: String, at: Double): String? {
         val now = project ?: return null

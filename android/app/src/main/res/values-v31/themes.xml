@@ -3,5 +3,7 @@
     <style name="Theme.ClipFlow" parent="@android:style/Theme.Material.NoActionBar">
         <item name="android:windowBackground">@android:color/black</item>
         <item name="android:windowSplashScreenBackground">@android:color/black</item>
+        <!-- Tanpa ikon diam: layar hitam langsung disambung animasi logo. -->
+        <item name="android:windowSplashScreenAnimatedIcon">@android:color/transparent</item>
     </style>
 </resources>

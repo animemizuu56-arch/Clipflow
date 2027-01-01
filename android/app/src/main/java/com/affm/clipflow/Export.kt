@@ -113,7 +113,11 @@ object Exporter {
         effects.addAll(EffectRenderer.build(clip) { us -> effectTime(us) - offset })
 
         val joined = clip.transition != "tidak" || project.clips.getOrNull(index + 1)?.transition.let { it != null && it != "tidak" }
-        val moving = clip.keyframes.isNotEmpty() || project.jj != "mati" || joined
+        if (project.jj != "mati" || project.jjTwin) {
+            val time = clock()
+            effects.add(FxEffect { us -> look(time(us)).fx })
+        }
+        val moving = clip.keyframes.isNotEmpty() || joined
         if (moving) {
             val time = clock()
             val aspect = w.toFloat() / h
@@ -249,6 +253,43 @@ object Exporter {
             builder.build()
         }
         run(context, composition, output) {}
+    }
+
+    /** Foto diam menjadi video pendek, sehingga bisa dipotong, diberi JJ, dan diekspor seperti klip lain. */
+    suspend fun stillVideo(context: Context, picture: File, width: Int, height: Int, seconds: Double, output: File) {
+        val media = MediaItem.Builder().setUri(Uri.fromFile(picture)).setImageDurationMs((seconds * 1000).toLong()).build()
+        val item = EditedMediaItem.Builder(media).setFrameRate(30)
+            .setEffects(Effects(emptyList(), listOf(Presentation.createForWidthAndHeight(width, height, Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP)))).build()
+        run(context, Composition.Builder(listOf(EditedMediaItemSequence.Builder(listOf(item)).build())).build(), output) {}
+    }
+
+    /** Satu bingkai hasil edit (filter, teks, bentuk) sebagai gambar. */
+    suspend fun frame(context: Context, project: Project, at: Double): Bitmap {
+        val (i, local) = project.locate(at)
+        val clip = project.clips[i]
+        val from = (clip.start + local * clip.speed).coerceAtMost(clip.end - 0.2).coerceAtLeast(clip.start)
+        val one = project.copy(
+            clips = listOf(clip.copy(start = from, end = minOf(clip.length, from + 0.2 * clip.speed), transition = "tidak")),
+            texts = project.texts.filter { at >= it.start && at < it.end }.map {
+                it.copy(start = 0.0, end = 1.0, motion = "diam", track = emptyList(), x = placeOf(it, at).first, y = placeOf(it, at).second)
+            },
+            music = null, jj = "mati",
+        )
+        val output = File(context.cacheDir, "bingkai.mp4")
+        try {
+            export(context, one, 1080, output) {}
+            return withContext(Dispatchers.IO) {
+                val r = android.media.MediaMetadataRetriever()
+                try {
+                    r.setDataSource(output.path)
+                    requireNotNull(r.getFrameAtTime(0)) { "Bingkai tidak terbaca." }
+                } finally {
+                    r.release()
+                }
+            }
+        } finally {
+            output.delete()
+        }
     }
 
     private suspend fun run(context: Context, composition: Composition, output: File, progress: (Float) -> Unit) =

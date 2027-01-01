@@ -77,7 +77,14 @@ class ClipFlowTest {
         rule.waitForIdle()
     }
 
+    private val groups = mapOf(
+        "Potong" to listOf("Pisah", "Pisah semua", "Auto potong"), "Efek" to listOf("JJ", "Keyframe"),
+        "Warna" to listOf("Filter", "Atur warna"), "Teks" to listOf("Tulisan", "Subtitle"), "Audio" to listOf("Musik"),
+    )
+
     private fun tool(text: String) {
+        val group = groups.entries.firstOrNull { text in it.value }?.key
+        if (group != null && rule.onAllNodesWithText(text).fetchSemanticsNodes().isEmpty()) tap("Grup $group")
         rule.onAllNodesWithText(text).onLast().performScrollTo().performClick()
         rule.waitForIdle()
     }
@@ -315,7 +322,7 @@ class ClipFlowTest {
         shot("11-keyframe")
         tap("Selesai")
 
-        tool("Teks")
+        tool("Tulisan")
         rule.onNode(hasSetTextAction()).performTextInput("Ikuti")
         tap("Tambah")
         tool("Gaya 3D")
@@ -397,7 +404,7 @@ class ClipFlowTest {
     fun tanyaClipFlowMenjawab() {
         buka()
         shot("17-editor-baru")
-        rule.onNodeWithText("Tanya ClipFlow").performClick()
+        rule.onNodeWithContentDescription("Tanya ClipFlow").performClick()
         rule.waitForIdle()
         shot("18-tanya")
         tap("Warnanya biar lebih hangat")
@@ -427,7 +434,7 @@ class ClipFlowTest {
         tap("Ulangi")
         assertEquals(2, model.project!!.clips.size)
 
-        tool("Teks")
+        tool("Tulisan")
         rule.onNode(hasSetTextAction()).performTextInput("Halo ClipFlow")
         tap("Tambah")
         assertEquals("Halo ClipFlow", model.project!!.texts.single().text)
@@ -467,10 +474,10 @@ class ClipFlowTest {
     fun lapisanBertumpukPenandaDanPisahSemua() {
         buka()
         rule.runOnUiThread { model.edit(model.project!!.copy(ratio = "9:16")) }
-        tap("Tambah lapisan")
+        tap("Grup Tambah")
         shot("21-menu-tambah")
         tap("Bentuk Bintang")
-        tap("Tambah lapisan")
+        tap("Grup Tambah")
         tap("Bentuk Hati")
         assertEquals(listOf("bintang", "hati"), model.project!!.texts.map { it.shape })
         rule.onNodeWithContentDescription("Garis waktu").performTouchInput { swipeLeft(startX = right * 0.8f, endX = right * 0.5f, durationMillis = 400) }
@@ -535,5 +542,75 @@ class ClipFlowTest {
         assertTrue("Subtitle gagal: ${model.subtitleError} / $text", "video" in text)
         tap("Selesai")
         shot("25-subtitle")
+    }
+
+    private fun photo(name: String, color: Int): Uri {
+        val file = File(context.cacheDir, name)
+        val bitmap = android.graphics.Bitmap.createBitmap(720, 1280, android.graphics.Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(bitmap)
+        canvas.drawColor(color)
+        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        paint.color = -1
+        canvas.drawCircle(360f, 520f, 210f, paint)
+        paint.color = -16777216
+        canvas.drawCircle(290f, 480f, 30f, paint)
+        canvas.drawCircle(430f, 480f, 30f, paint)
+        canvas.drawRect(180f, 900f, 540f, 1000f, paint)
+        file.outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 92, it) }
+        return Uri.fromFile(file)
+    }
+
+    /** Foto langsung jadi proyek JJ, bisa diekspor, dan bingkainya bisa disimpan sebagai gambar. */
+    @Test
+    fun fotoMenjadiJj() {
+        val photos = listOf(photo("a.jpg", -12303190), photo("b.jpg", -7650029))
+        rule.runOnUiThread { model.create(photos, jj = true) }
+        rule.waitUntil(90_000) { model.project != null && model.busy.isEmpty() }
+        val project = model.project!!
+        assertEquals(2, project.clips.size)
+        assertTrue(project.clips.all { it.photo })
+        assertEquals("pro", project.jj)
+        assertEquals(4.0, project.duration, 0.1)
+        shot("29-jj-panel")
+        tap("Kembar atas-bawah")
+        // Tepat di ketukan pertama (geser) dan kedua (putar), dilihat di pratinjau.
+        tap("Selesai")
+        tap("Lompat maju")
+        shot("30-pratinjau-efek")
+        val output = export(model.project!!)
+        assertEquals(4.0, seconds(output), 0.4)
+        val frames = MediaMetadataRetriever().run {
+            setDataSource(output.path)
+            listOf(0.52, 1.02, 1.52, 1.9).map { getFrameAtTime((it * 1_000_000).toLong(), MediaMetadataRetriever.OPTION_CLOSEST)!! }.also { release() }
+        }
+        val dir = InstrumentationRegistry.getArguments().getString("additionalTestOutputDir")
+        if (dir != null) {
+            val sheet = android.graphics.Bitmap.createBitmap(frames[0].width * frames.size, frames[0].height, android.graphics.Bitmap.Config.ARGB_8888)
+            val canvas = android.graphics.Canvas(sheet)
+            frames.forEachIndexed { i, f -> canvas.drawBitmap(f, (i * f.width).toFloat(), 0f, null) }
+            File(dir, "31-hasil-ekspor-jj.png").outputStream().use { sheet.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+        }
+        val still = runBlocking { Exporter.frame(context, model.project!!, 1.0) }
+        assertTrue(Store(context).savePicture(still))
+    }
+
+    /** Lirik ketikan sendiri mengikuti penanda. */
+    @Test
+    fun lirikMengikutiPenanda() {
+        val lines = Subtitles.fromText("satu dua\ntiga empat\n\nlima", listOf(1.0, 2.0, 4.0), 10.0, emptyList())
+        assertEquals(listOf(1.0, 2.0, 4.0), lines.map { it.start })
+        assertEquals(2.0, lines[0].end, 0.001)
+        assertTrue(lines.all { it.sub && it.end > it.start })
+    }
+
+    /** Semua gaya JJ diekspor tanpa gagal. */
+    @Test
+    fun eksporSemuaGayaJj() {
+        val styles = JJ_STYLES.map { it.first }.filter { it != "mati" }
+        styles.chunked(3).forEach { group ->
+            group.forEach { style ->
+                export(Project(name = "uji", clips = listOf(clip().copy(end = 1.0)), jj = style, beats = listOf(0.2, 0.5), jjTwin = style == "pro"))
+            }
+        }
     }
 }

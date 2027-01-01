@@ -66,9 +66,9 @@ import androidx.compose.ui.unit.dp
 
 /** Pemilih video; autoCut diteruskan ke proyek baru. */
 @Composable
-private fun rememberNewVideo(model: AppViewModel, autoCut: Boolean): () -> Unit {
-    val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { model.create(it, autoCut) }
-    return { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) }
+private fun rememberNewVideo(model: AppViewModel, autoCut: Boolean, jj: Boolean = false): () -> Unit {
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { model.create(it, autoCut, jj) }
+    return { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }
 }
 
 @Composable
@@ -147,8 +147,11 @@ private fun LazyListScope.home(model: AppViewModel) {
     item {
         val newVideo = rememberNewVideo(model, false)
         val autoCut = rememberNewVideo(model, true)
+        val jj = rememberNewVideo(model, false, true)
+        Action(Ic.Bolt, "Buat JJ dari foto", "Pilih foto atau video, langsung jadi jedag-jedug", Modifier.fillMaxWidth(), jj)
+        Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Action(Ic.Plus, "Video baru", "Edit dari galeri", Modifier.weight(1f), newVideo)
+            Action(Ic.Plus, "Proyek baru", "Video atau foto", Modifier.weight(1f), newVideo)
             Action(Ic.Wand, "Buang jeda", "Potong bagian hening", Modifier.weight(1f), autoCut)
         }
     }
@@ -183,11 +186,11 @@ private fun Desk(model: AppViewModel, project: Project?) {
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Txt(project?.name ?: "Belum ada video", 16, FontWeight.Bold, lines = 1)
+                Txt(project?.name ?: "Belum ada proyek", 16, FontWeight.Bold, lines = 1)
                 Txt(project?.let { "${clock(it.duration)}, ${it.clips.size} klip" } ?: "Mulai dari sini", 13, color = Ink.muted, lines = 1)
             }
             Spacer(Modifier.width(10.dp))
-            Btn(if (project == null) "Pilih video" else "Lanjutkan", icon = if (project == null) Ic.Plus else Ic.Play) {
+            Btn(if (project == null) "Pilih media" else "Lanjutkan", icon = if (project == null) Ic.Plus else Ic.Play) {
                 if (project != null) model.open(project) else newVideo()
             }
         }

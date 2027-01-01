@@ -72,13 +72,14 @@ async function subtitle(request, env, url) {
   if (!audio.length) return json({ error: 'Audio kosong.' }, 400);
   if (audio.length > 3_000_000) return json({ error: 'Potongan audio terlalu besar.' }, 413);
   const language = url.searchParams.get('bahasa');
-  const input = { audio: base64(audio), task: 'transcribe' };
+  // Tanpa VAD agar nyanyian tidak terbuang; tidak menyambung teks sebelumnya agar tidak berulang-ulang.
+  const input = { audio: base64(audio), task: 'transcribe', vad_filter: false, condition_on_previous_text: false, no_speech_threshold: 0.85, hallucination_silence_threshold: 2 };
+  if (language === 'id') input.initial_prompt = 'Berikut ucapan dan lirik lagu berbahasa Indonesia, ditulis apa adanya.';
   if (language === 'id' || language === 'en') input.language = language;
   try {
     const out = await env.AI.run('@cf/openai/whisper-large-v3-turbo', input);
     const words = [];
     for (const segment of out.segments || []) {
-      if ((segment.no_speech_prob || 0) > 0.85) continue;
       const list = segment.words?.length ? segment.words : [{ word: segment.text, start: segment.start, end: segment.end }];
       for (const w of list) words.push({ w: String(w.word || '').trim(), s: w.start, e: w.end });
     }

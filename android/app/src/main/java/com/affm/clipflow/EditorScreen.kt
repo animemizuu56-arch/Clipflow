@@ -8,6 +8,7 @@ import android.graphics.ColorMatrixColorFilter
 import android.graphics.Paint
 import android.media.MediaPlayer
 import android.net.Uri
+import android.os.Build
 import android.view.TextureView
 import android.view.View
 import androidx.activity.ComponentActivity
@@ -85,6 +86,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.asComposeRenderEffect
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -250,7 +253,10 @@ fun EditorScreen(model: AppViewModel) {
     val context = LocalContext.current
     val preview = remember(project.id) { Preview(context) }
     var selected by remember(project.id) { mutableStateOf<String?>(null) }
-    var panel by remember(project.id) { mutableStateOf(Panel.NONE) }
+    var panel by remember(project.id) { mutableStateOf(if (model.startOnJj) Panel.JJ else Panel.NONE) }
+    LaunchedEffect(project.id) { model.startOnJj = false }
+    // Kelompok alat yang sedang terbuka di atas bilah bawah.
+    var group by remember(project.id) { mutableStateOf<String?>(null) }
     var trimming by remember { mutableStateOf(false) }
     var exportAsk by remember { mutableStateOf(false) }
     var asking by remember(project.id) { mutableStateOf(false) }
@@ -293,36 +299,34 @@ fun EditorScreen(model: AppViewModel) {
             full -> full = false
             panel != Panel.NONE -> panel = Panel.NONE
             layer != null -> layer = null
+            group != null -> group = null
             else -> model.close()
         }
     }
 
     Box(Modifier.fillMaxSize().background(Ink.bg)) {
         Column(Modifier.fillMaxSize().systemBarsPadding().imePadding()) {
-            if (!full) Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (!full) Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 RoundBtn(Ic.Back, "Kembali") { model.close() }
-                Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
-                    Txt(project.name, 15, FontWeight.Bold, lines = 1)
-                    Txt("${project.ratio}, ${project.clips.size} klip, ${project.texts.size} lapisan", 11, color = Ink.muted, lines = 1)
-                }
-                RoundBtn(Ic.Settings, "Ukuran layar") { preview.pause(); panel = Panel.RATIO }
+                Txt(project.name, 14, FontWeight.Bold, modifier = Modifier.weight(1f).padding(horizontal = 10.dp), lines = 1)
+                RoundBtn(Ic.Spark, "Tanya ClipFlow") { preview.pause(); asking = true }
+                Spacer(Modifier.width(6.dp))
+                RoundBtn(Ic.Ratio, "Ukuran layar") { preview.pause(); panel = Panel.RATIO }
                 Spacer(Modifier.width(8.dp))
                 Btn("Ekspor", enabled = project.clips.isNotEmpty()) { preview.pause(); exportAsk = true }
             }
-            Screen(
-                model, project, preview, current, aiming, Modifier.weight(1f).offset(y = if (panel == Panel.EFFECTS) (-10).dp else 0.dp),
-                onPick = { picked = it; panel = Panel.TEXT },
-                onAim = { x, y ->
-                    aiming?.let { model.track(it, x, y, preview.time) }
-                    aiming = null
-                },
-            )
-            if (!full) Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TimeLabel(preview, project.duration, Modifier.weight(1f))
-                Pill(Ic.Marker, "Tandai") { model.edit(project.toggleMarker(preview.time)) }
-                Pill(Ic.Spark, "Tanya ClipFlow") { preview.pause(); asking = true }
+            Box(Modifier.weight(1f)) {
+                Screen(
+                    model, project, preview, current, aiming, Modifier.fillMaxSize(),
+                    onPick = { picked = it; panel = Panel.TEXT },
+                    onAim = { x, y ->
+                        aiming?.let { model.track(it, x, y, preview.time) }
+                        aiming = null
+                    },
+                )
+                TimeLabel(preview, project.duration, Modifier.align(Alignment.BottomStart).padding(start = 20.dp, bottom = 10.dp).background(Color(0xB3000000), CircleShape).padding(horizontal = 10.dp, vertical = 3.dp))
             }
-            // Baris putar: urungkan, lompat, putar, gandakan, layar penuh.
+            // Baris putar: urungkan, lompat, putar, penanda, layar penuh.
             Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 2.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                 RoundBtn(Ic.Undo, "Urungkan", enabled = model.canUndo) { preview.pause(); model.undo() }
                 RoundBtn(Ic.Redo, "Ulangi", enabled = model.canRedo) { preview.pause(); model.redo() }
@@ -333,31 +337,33 @@ fun EditorScreen(model: AppViewModel) {
                     Alignment.Center,
                 ) { Icon(if (preview.playing) Ic.Pause else Ic.Play, null, Modifier.size(20.dp), Ink.bg) }
                 RoundBtn(Ic.ToEnd, "Lompat maju") { preview.pause(); preview.seek(stops(project).firstOrNull { it > preview.time + 0.05 } ?: project.duration) }
-                RoundBtn(Ic.Plus, "Tambah lapisan") { preview.pause(); layer = null; panel = Panel.ADD }
+                RoundBtn(Ic.Marker, "Tandai") { model.edit(project.toggleMarker(preview.time)) }
                 RoundBtn(if (full) Ic.Shrink else Ic.Expand, if (full) "Keluar layar penuh" else "Layar penuh") { full = !full; panel = Panel.NONE }
             }
-            if (!full) Timeline(
+            // Saat panel terbuka garis waktu disembunyikan supaya ruang aturnya luas.
+            if (!full && panel == Panel.NONE) Timeline(
                 model, project, preview, selected, layer,
                 onSelect = { selected = if (selected == it) null else it; layer = null },
-                onLayer = { id -> if (layer == id) editLayer(id) else { layer = id; selected = null; panel = Panel.NONE } },
+                onLayer = { id -> if (layer == id) editLayer(id) else { layer = id; selected = null; group = null } },
                 onTrim = { trimming = it },
             )
             if (full) Spacer(Modifier.height(8.dp))
-            else if (panel == Panel.NONE && chosen != null) LayerTools(model, project, preview, chosen, { layer = it }) { editLayer(chosen.id) }
-            else if (panel == Panel.NONE) Tools(model, project, preview, target, { selected = it }) { panel = it }
-            else Column(
-                Modifier.fillMaxWidth().heightIn(max = if (panel == Panel.EFFECTS || panel == Panel.ADD) 380.dp else 300.dp).clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)).background(Ink.card)
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+            else if (panel == Panel.NONE) {
+                if (chosen != null) LayerTools(model, project, preview, chosen, { layer = it }) { editLayer(chosen.id) }
+                else ToolBar(model, project, preview, target, group, { group = it }, { selected = it }) { panel = it }
+            } else Column(
+                Modifier.fillMaxWidth().height((LocalConfiguration.current.screenHeightDp * if (panel == Panel.EFFECTS) 0.52f else 0.46f).dp)
+                    .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)).background(Ink.card).padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Box(Modifier.align(Alignment.CenterHorizontally).size(36.dp, 4.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.2f)))
                 // Judul dan tombol selesai tetap di atas walau isi panel digulir.
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Txt(panel.title, 16, FontWeight.Bold, modifier = Modifier.weight(1f))
                     RoundBtn(Ic.Check, "Selesai") { panel = Panel.NONE }
                 }
+                Scrubber(preview, project.duration)
                 key(panel) {
-                    Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(10.dp)) {
+                    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), Arrangement.spacedBy(10.dp)) {
                         PanelBody(model, project, preview, panel, target, picked, { picked = it }, { panel = it }) { id -> preview.pause(); aiming = id }
                     }
                 }
@@ -368,6 +374,10 @@ fun EditorScreen(model: AppViewModel) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Chips(listOf(480 to "480p", 720 to "720p", 1080 to "1080p"), model.quality) { model.chooseQuality(it) }
                 Txt("MP4, ${project.ratio}, durasi ${clock(project.duration)}.", 14, color = Ink.muted)
+                Btn("Simpan gambar ini sebagai foto", Modifier.fillMaxWidth(), Style.SECONDARY, Ic.Picture) {
+                    exportAsk = false
+                    model.savePhoto(preview.time)
+                }
             }
         }
         model.export?.let { ExportOverlay(model, it) }
@@ -443,7 +453,15 @@ private fun Screen(
                 val time = preview.time
                 return lookAt(project, index, time, clip.start + (time - project.startOf(index)) * clip.speed)
             }
-            if (clip != null) {
+            val gpu = remember { if (Build.VERSION.SDK_INT >= 33) PreviewFx() else null }
+            if (clip != null) Box(
+                Modifier.size(width, height).graphicsLayer {
+                    val fx = look().fx
+                    this.clip = true
+                    renderEffect = if (Build.VERSION.SDK_INT >= 33 && gpu != null && fx.active) gpu.effect(fx, size.width, size.height).asComposeRenderEffect() else null
+                },
+                Alignment.Center,
+            ) {
                 val mapping = Mapping(project, clip)
                 val turned = clip.turn % 180 != 0
                 val videoWidth = width * mapping.width
@@ -451,11 +469,13 @@ private fun Screen(
                 Box(
                     Modifier.size(width, height).graphicsLayer {
                         val look = look()
-                        scaleX = look.zoom
-                        scaleY = look.zoom
-                        rotationZ = look.rotation
-                        translationX = -look.x * (look.zoom - 1) * size.width / 2
-                        translationY = -look.y * (look.zoom - 1) * size.height / 2
+                        // Android lama tidak punya shader: tampilkan gerak dasarnya saja (ekspor tetap lengkap).
+                        val basic = if (gpu == null) look.fx else Fx()
+                        scaleX = look.zoom * basic.zoom
+                        scaleY = look.zoom * basic.zoom
+                        rotationZ = look.rotation + basic.rotation
+                        translationX = -look.x * (look.zoom - 1) * size.width / 2 + basic.x * size.width
+                        translationY = -look.y * (look.zoom - 1) * size.height / 2 + basic.y * size.height
                     },
                     Alignment.Center,
                 ) {
@@ -501,63 +521,10 @@ private fun Screen(
     }
 }
 
+/** Geser cepat ke detik mana pun selagi panel terbuka. */
 @Composable
-internal fun Tool(icon: ImageVector, label: String, enabled: Boolean = true, onClick: () -> Unit) {
-    val touch = remember { MutableInteractionSource() }
-    Column(
-        Modifier.width(72.dp).bounce(touch).clip(RoundedCornerShape(16.dp)).clickable(touch, LocalIndication.current, enabled = enabled, onClick = onClick).padding(vertical = 4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Box(Modifier.size(46.dp).clip(RoundedCornerShape(15.dp)).background(Ink.raised.copy(alpha = if (enabled) 1f else 0.45f)), Alignment.Center) {
-            Icon(icon, null, Modifier.size(21.dp), if (enabled) Ink.text else Ink.muted)
-        }
-        Txt(label, 11, FontWeight.SemiBold, Ink.muted, lines = 1, align = TextAlign.Center)
-    }
-}
-
-@Composable
-private fun Tools(model: AppViewModel, project: Project, preview: Preview, target: Clip?, onSelect: (String?) -> Unit, open: (Panel) -> Unit) {
-    fun apply(next: Project) {
-        preview.pause()
-        model.edit(next)
-    }
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)).background(Ink.card).horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp, vertical = 10.dp).semantics { contentDescription = "Alat" }) {
-        val has = target != null
-        Tool(Ic.Plus, "Lapisan") { preview.pause(); open(Panel.ADD) }
-        Tool(Ic.Caption, "Subtitle", has) { preview.pause(); open(Panel.SUBTITLE) }
-        Tool(Ic.Scissors, "Pisah", has) {
-            val next = project.split(preview.time)
-            if (next == null) model.toast("Geser garis putih ke tengah klip dulu.") else apply(next)
-        }
-        Tool(Ic.Layers, "Pisah semua", has) {
-            val next = project.splitAll(preview.time)
-            if (next == null) model.toast("Geser garis putih ke tengah klip atau lapisan dulu.") else apply(next)
-        }
-        Tool(Ic.Wand, "Auto potong", has) { preview.pause(); target?.let { model.autoCut(it.id) } }
-        Tool(Ic.Trash, "Hapus", has && project.clips.size > 1) {
-            target?.let { apply(project.copy(clips = project.clips.filterNot { c -> c.id == it.id })); onSelect(null) }
-        }
-        Tool(Ic.Text, "Teks") { preview.pause(); open(Panel.TEXT) }
-        Tool(Ic.Music, "Musik") { preview.pause(); open(Panel.MUSIC) }
-        Tool(Ic.Bolt, "JJ", has) { open(Panel.JJ) }
-        Tool(Ic.Diamond, "Keyframe", has) { preview.pause(); open(Panel.ZOOM) }
-        Tool(Ic.Speed, "Kecepatan", has) { open(Panel.SPEED) }
-        Tool(Ic.Filter, "Filter", has) { open(Panel.FILTER) }
-        Tool(Ic.Wand, "Efek", has) { preview.pause(); open(Panel.EFFECTS) }
-        Tool(Ic.Volume, "Suara", has) { open(Panel.VOLUME) }
-        Tool(Ic.Sliders, "Atur warna", has) { open(Panel.ADJUST) }
-        Tool(Ic.Blend, "Transisi", has && project.clips.size > 1) { open(Panel.TRANSITION) }
-        Tool(Ic.Rotate, "Putar", has) { open(Panel.TURN) }
-        Tool(Ic.Ratio, "Ukuran") { open(Panel.RATIO) }
-        Tool(Ic.Copy, "Gandakan", has) {
-            target?.let {
-                val i = project.clips.indexOfFirst { c -> c.id == it.id }
-                apply(project.copy(clips = project.clips.toMutableList().also { list -> list.add(i + 1, it.copy(id = newId())) }))
-            }
-        }
-        Tool(Ic.ArrowLeft, "Ke depan", has && project.clips.firstOrNull()?.id != target?.id) { target?.let { apply(project.move(it.id, -1)); onSelect(it.id) } }
-        Tool(Ic.ArrowRight, "Ke belakang", has && project.clips.lastOrNull()?.id != target?.id) { target?.let { apply(project.move(it.id, 1)); onSelect(it.id) } }
-    }
+private fun Scrubber(preview: Preview, duration: Double) {
+    ThinSlider(preview.time.toFloat(), 0f..duration.toFloat().coerceAtLeast(0.1f)) { preview.pause(); preview.seek(it.toDouble()) }
 }
 
 @Composable
@@ -590,11 +557,6 @@ private fun PanelBody(
         }
         Panel.FILTER -> clip?.let { c ->
             EffectDemoStrip("filter", c.filter) { id -> model.edit(project.update(c.id) { it.copy(filter = id) }) }
-            Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
-                FILTERS.forEach { (id, filter) ->
-                    Btn(filter.label, style = if (c.filter == id) Style.PRIMARY else Style.SECONDARY) { model.edit(project.update(c.id) { it.copy(filter = id) }) }
-                }
-            }
             Btn("Terapkan ke semua klip", Modifier.fillMaxWidth(), Style.SECONDARY) { model.edit(project.copy(clips = project.clips.map { it.copy(filter = c.filter) })) }
         }
         Panel.EFFECTS -> clip?.let { c -> key(c.id) { val index = project.clips.indexOfFirst { it.id == c.id }; /* Dibulatkan 0,1 detik supaya WebView tidak diperbarui tiap bingkai. */ val at by remember(preview, project, c.id) { derivedStateOf { if (index >= 0) floor((preview.time - project.startOf(index)).coerceIn(0.0, c.duration) * 10) / 10 else 0.0 } }; ReactEffectStudioPanel(model, project, c, at) { localTime -> preview.pause(); preview.seek(project.startOf(index) + localTime) } } }
@@ -605,14 +567,25 @@ private fun PanelBody(
         }
         Panel.TEXT -> TextPanel(model, project, preview, picked, onPick, onAim, ::slide, ::done)
         Panel.JJ -> {
-            EffectDemoStrip("jj", project.jj) { id -> model.edit(project.copy(jj = id)) }
-            Chips(JJ_STYLES, project.jj) { model.edit(project.copy(jj = it)) }
+            Btn("Pas-kan gambar ke ketukan", Modifier.fillMaxWidth(), icon = Ic.Bolt, enabled = project.beats.isNotEmpty()) {
+                preview.pause()
+                model.edit(project.fitToBeats(4))
+            }
+            Btn(if (project.jjTwin) "Kembar atas-bawah: aktif" else "Kembar atas-bawah", Modifier.fillMaxWidth(), if (project.jjTwin) Style.PRIMARY else Style.SECONDARY) {
+                model.edit(project.copy(jjTwin = !project.jjTwin))
+            }
+            EffectDemoStrip("jj", project.jj) { id ->
+                model.chooseJj(id)
+                // Langsung putar supaya gayanya kelihatan.
+                preview.seek(0.0)
+            }
             if (project.jj != "mati") {
                 Txt("Kekuatan ${(project.jjPower * 100).roundToInt()}%", 13)
                 ThinSlider(project.jjPower, 0.3f..2f, ::done) { slide(project.copy(jjPower = it)) }
             }
-            Txt("${project.beats.count { it < project.duration }} ketukan. Titik putih di garis waktu.", 12, color = Ink.muted)
-            Btn(if (project.music != null) "Cari ketukan dari musik" else "Cari ketukan dari suara video", Modifier.fillMaxWidth(), icon = Ic.Bolt) { preview.pause(); model.detectBeats() }
+            Txt("${project.beats.count { it < project.duration }} ketukan.", 12, color = Ink.muted)
+            Btn(if (project.music != null) "Cari ketukan dari musik" else "Cari ketukan dari suara video", Modifier.fillMaxWidth(), Style.SECONDARY, Ic.Bolt) { preview.pause(); model.detectBeats() }
+            Btn(if (project.music != null) "Ganti musik" else "Pasang musik", Modifier.fillMaxWidth(), Style.SECONDARY, Ic.Music) { open(Panel.MUSIC) }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Btn("Tandai di sini", Modifier.weight(1f), Style.SECONDARY) {
                     model.edit(project.copy(beats = (project.beats + preview.time).sorted(), jj = if (project.jj == "mati") "campur" else project.jj))
@@ -643,10 +616,7 @@ private fun PanelBody(
             val index = project.clips.indexOfFirst { it.id == c.id }
             if (index == 0) Txt("Pilih klip kedua atau setelahnya. Transisi dipasang saat klip itu masuk.", 13, color = Ink.muted)
             else {
-                Chips(TRANSITIONS, c.transition) { v ->
-                    model.edit(project.update(c.id) { it.copy(transition = v) })
-                    preview.seek(project.startOf(index) - 0.5)
-                }
+                Btn("Tanpa transisi", Modifier.fillMaxWidth(), Style.SECONDARY) { model.edit(project.update(c.id) { it.copy(transition = "tidak") }) }
                 Btn("Pakai di semua sambungan", Modifier.fillMaxWidth(), Style.SECONDARY) { model.edit(project.copy(clips = project.clips.map { it.copy(transition = c.transition) })) }
             }
         }
@@ -798,8 +768,8 @@ private fun MusicPanel(model: AppViewModel, project: Project, slide: (Project) -
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) model.addMusic(uri) { candidate = it } }
     val shown = candidate ?: project.music
     if (shown == null) {
-        Txt("Pakai file musik milikmu atau yang berlisensi.", 13, color = Ink.muted)
-        Btn("Pilih musik", Modifier.fillMaxWidth(), icon = Ic.Music) { pick.launch(arrayOf("audio/*")) }
+        Txt("Pakai file musik milikmu, atau ambil suaranya dari sebuah video.", 13, color = Ink.muted)
+        Btn("Pilih musik", Modifier.fillMaxWidth(), icon = Ic.Music) { pick.launch(arrayOf("audio/*", "video/*")) }
         return
     }
     Txt(shown.name, 14, FontWeight.Bold, lines = 1)
@@ -816,7 +786,7 @@ private fun MusicPanel(model: AppViewModel, project: Project, slide: (Project) -
         Btn(if (project.musicFade) "Masuk-keluar lembut: aktif" else "Masuk-keluar lembut", Modifier.fillMaxWidth(), Style.SECONDARY) {
             model.edit(project.copy(musicFade = !project.musicFade))
         }
-        Btn("Ganti musik", Modifier.fillMaxWidth(), Style.SECONDARY) { pick.launch(arrayOf("audio/*")) }
+        Btn("Ganti musik", Modifier.fillMaxWidth(), Style.SECONDARY) { pick.launch(arrayOf("audio/*", "video/*")) }
         Btn("Hapus musik", Modifier.fillMaxWidth(), Style.DANGER, Ic.Trash) { model.edit(project.copy(music = null)) }
     }
 }

@@ -27,6 +27,8 @@ data class Clip(
     val saturation: Float = 0f,
     /** Transisi saat klip ini masuk. */
     val transition: String = "tidak",
+    /** Klip ini berasal dari foto. */
+    val photo: Boolean = false,
     /** Efek bertumpuk yang tersimpan per klip. */
     val effects: List<EffectLayer> = emptyList(),
 ) {
@@ -78,6 +80,8 @@ data class Project(
     /** Penanda buatan pengguna (detik di hasil akhir), urut naik. */
     val markers: List<Double> = emptyList(),
     val musicOff: Boolean = false,
+    /** Tampilan dua gambar atas-bawah. */
+    val jjTwin: Boolean = false,
 ) {
     val duration get() = clips.sumOf { it.duration }
     val aspect get() = when (ratio) { "16:9" -> 16f / 9; "1:1" -> 1f; "4:5" -> 4f / 5; else -> 9f / 16 }
@@ -136,6 +140,17 @@ data class Project(
 
     fun layer(id: String, change: (TextItem) -> TextItem) = copy(texts = texts.map { if (it.id == id) change(it) else it })
 
+    /** Panjang tiap klip diatur supaya pergantiannya jatuh tepat di ketukan. */
+    fun fitToBeats(every: Int): Project {
+        var at = 0.0
+        return copy(clips = clips.map { c ->
+            val target = beats.filter { it > at + 0.25 }.getOrNull(every - 1) ?: (at + c.duration)
+            val length = minOf(target - at, (c.length - c.start) / c.speed).coerceAtLeast(MIN_CLIP)
+            at += length
+            c.copy(end = minOf(c.length, c.start + length * c.speed))
+        })
+    }
+
     fun move(id: String, by: Int): Project {
         val from = clips.indexOfFirst { it.id == id }
         val to = from + by
@@ -177,14 +192,14 @@ fun Project.toJson(): JSONObject = JSONObject()
     .put("clips", JSONArray(clips.map { c ->
         JSONObject().put("id", c.id).put("file", c.file).put("length", c.length).put("start", c.start).put("end", c.end)
             .put("turn", c.turn).put("mirror", c.mirror).put("bright", c.brightness.toDouble()).put("contrast", c.contrast.toDouble()).put("sat", c.saturation.toDouble()).put("trans", c.transition)
-            .put("speed", c.speed.toDouble()).put("volume", c.volume.toDouble()).put("filter", c.filter).put("width", c.width).put("height", c.height)
+            .put("photo", c.photo).put("speed", c.speed.toDouble()).put("volume", c.volume.toDouble()).put("filter", c.filter).put("width", c.width).put("height", c.height)
             .put("keys", JSONArray(c.keyframes.map { JSONObject().put("t", it.time).put("z", it.zoom.toDouble()).put("x", it.x.toDouble()).put("y", it.y.toDouble()).put("r", it.rotation.toDouble()).put("e", it.ease) }))
             .put("effects", JSONArray(c.effects.map { it.toJson() }))
     }))
     .put("texts", JSONArray(texts.map { JSONObject().put("id", it.id).put("text", it.text).put("start", it.start).put("end", it.end).put("y", it.y.toDouble()).put("size", it.size.toDouble()).put("color", it.color)
         .put("x", it.x.toDouble()).put("angle", it.angle.toDouble()).put("depth", it.depth).put("motion", it.motion).put("image", it.image ?: "").put("shape", it.shape).put("hidden", it.hidden).put("opacity", it.opacity.toDouble()).put("sub", it.sub)
         .put("track", JSONArray(it.track.map { p -> JSONObject().put("t", p.time).put("x", p.x.toDouble()).put("y", p.y.toDouble()).put("s", p.size.toDouble()) })) }))
-    .put("jj", jj).put("jjPower", jjPower.toDouble()).put("beats", JSONArray(beats)).put("musicFade", musicFade).put("markers", JSONArray(markers)).put("musicOff", musicOff)
+    .put("jj", jj).put("jjPower", jjPower.toDouble()).put("beats", JSONArray(beats)).put("musicFade", musicFade).put("markers", JSONArray(markers)).put("musicOff", musicOff).put("jjTwin", jjTwin)
     .put("music", music?.let { JSONObject().put("file", it.file).put("name", it.name).put("volume", it.volume.toDouble()) } ?: JSONObject.NULL)
 
 private fun JSONArray.objects() = (0 until length()).map { getJSONObject(it) }
@@ -199,6 +214,7 @@ fun projectFromJson(x: JSONObject) = Project(
             c.getJSONArray("keys").objects().map { Keyframe(it.getDouble("t"), it.getDouble("z").toFloat(), it.getDouble("x").toFloat(), it.getDouble("y").toFloat(), it.optDouble("r", 0.0).toFloat(), it.optString("e", "halus")) },
             c.optInt("width"), c.optInt("height"), c.optInt("turn"), c.optBoolean("mirror"),
             c.optDouble("bright", 0.0).toFloat(), c.optDouble("contrast", 0.0).toFloat(), c.optDouble("sat", 0.0).toFloat(), c.optString("trans", "tidak"),
+            c.optBoolean("photo"),
             c.optJSONArray("effects")?.objects()?.map { EffectLayer.fromJson(it) }.orEmpty(),
         )
     },
@@ -216,4 +232,5 @@ fun projectFromJson(x: JSONObject) = Project(
     musicFade = x.optBoolean("musicFade"),
     markers = x.optJSONArray("markers")?.let { a -> (0 until a.length()).map { a.getDouble(it) } }.orEmpty(),
     musicOff = x.optBoolean("musicOff"),
+    jjTwin = x.optBoolean("jjTwin"),
 )

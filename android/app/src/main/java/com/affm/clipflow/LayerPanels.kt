@@ -7,7 +7,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,10 +15,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -81,8 +80,8 @@ internal fun AddPanel(model: AppViewModel, project: Project, preview: Preview, o
         }
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Big(Ic.Film, "Video", Modifier.weight(1f)) { video.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) }
-        Big(Ic.Picture, "Foto", Modifier.weight(1f)) { photo.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+        Big(Ic.Film, "Video/foto", Modifier.weight(1f)) { video.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }
+        Big(Ic.Picture, "Stiker", Modifier.weight(1f)) { photo.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
         Big(Ic.Music, "Audio", Modifier.weight(1f)) { open(Panel.MUSIC) }
         Big(Ic.Text, "Tulisan", Modifier.weight(1f)) { onPick(null); open(Panel.TEXT) }
         Big(Ic.Caption, "Subtitle", Modifier.weight(1f)) { open(Panel.SUBTITLE) }
@@ -126,6 +125,13 @@ internal fun SubtitlePanel(model: AppViewModel, project: Project, slide: (Projec
         model.makeSubtitles(fromMusic && project.music != null, language)
     }
     Txt("Butuh internet. Audionya dikirim ke server AI untuk ditulis, tidak disimpan oleh ClipFlow. Periksa lagi hasilnya, terutama untuk lagu.", 12, color = Ink.muted)
+    var lyrics by remember { mutableStateOf("") }
+    OutlinedTextField(lyrics, { lyrics = it.take(3000) }, Modifier.fillMaxWidth(), placeholder = { Txt("Punya liriknya? Tempel di sini, satu baris per kalimat", 13, color = Ink.muted) }, maxLines = 5)
+    if (lyrics.isNotBlank()) Btn("Pasang lirik ini", Modifier.fillMaxWidth(), Style.SECONDARY) {
+        model.useLyrics(lyrics)
+        lyrics = ""
+    }
+    Txt("Waktunya mengikuti penanda (Tandai) bila cukup, kalau tidak dibagi rata.", 12, color = Ink.muted)
     val first = subs.firstOrNull() ?: return
     Txt("${subs.size} baris. Ketuk baris di garis waktu dua kali untuk memperbaiki tulisannya.", 13, FontWeight.Bold)
     Txt("Ukuran", 13)
@@ -144,31 +150,29 @@ internal fun LayerTools(model: AppViewModel, project: Project, preview: Preview,
         model.edit(next)
     }
     val index = project.texts.indexOfFirst { it.id == item.id }
-    Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)).background(Ink.card).horizontalScroll(rememberScrollState())
-            .padding(horizontal = 6.dp, vertical = 10.dp).semantics { contentDescription = "Alat lapisan" },
-    ) {
-        Tool(Ic.X, "Tutup") { onSelect(null) }
-        Tool(Ic.Edit, "Ubah") { edit() }
-        Tool(Ic.Scissors, "Pisah") {
+    val tools = mutableListOf<Action>()
+    fun add(icon: ImageVector, label: String, enabled: Boolean = true, run: () -> Unit) = tools.add(Action(icon, label, enabled, run))
+        add(Ic.X, "Tutup") { onSelect(null) }
+        add(Ic.Edit, "Ubah") { edit() }
+        add(Ic.Scissors, "Pisah") {
             val next = project.splitLayer(item.id, preview.time)
             if (next == null) model.toast("Geser garis putih ke tengah lapisan dulu.") else apply(next)
         }
-        Tool(Ic.Layers, "Pisah semua") {
+        add(Ic.Layers, "Pisah semua") {
             val next = project.splitAll(preview.time)
             if (next == null) model.toast("Geser garis putih ke tengah lapisan dulu.") else apply(next)
         }
-        Tool(Ic.Copy, "Gandakan") {
+        add(Ic.Copy, "Gandakan") {
             val copy = item.copy(id = newId(), y = (item.y - 0.08f).coerceAtLeast(0.05f), sub = false)
             apply(project.copy(texts = project.texts + copy))
             onSelect(copy.id)
         }
-        Tool(Ic.Up, "Naik", index < project.texts.lastIndex) { apply(project.raise(item.id, 1)) }
-        Tool(Ic.Down, "Turun", index > 0) { apply(project.raise(item.id, -1)) }
-        Tool(if (item.hidden) Ic.Eye else Ic.EyeOff, if (item.hidden) "Tampilkan" else "Sembunyikan") { apply(project.layer(item.id) { it.copy(hidden = !it.hidden) }) }
-        Tool(Ic.Trash, "Hapus") {
+        add(Ic.Up, "Naik", index < project.texts.lastIndex) { apply(project.raise(item.id, 1)) }
+        add(Ic.Down, "Turun", index > 0) { apply(project.raise(item.id, -1)) }
+        add(if (item.hidden) Ic.Eye else Ic.EyeOff, if (item.hidden) "Tampilkan" else "Sembunyikan") { apply(project.layer(item.id) { it.copy(hidden = !it.hidden) }) }
+        add(Ic.Trash, "Hapus") {
             apply(project.copy(texts = project.texts.filterNot { it.id == item.id }))
             onSelect(null)
         }
-    }
+    ToolGrid(tools, 5, "Alat lapisan")
 }
