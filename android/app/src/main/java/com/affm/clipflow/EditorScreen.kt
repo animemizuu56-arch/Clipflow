@@ -115,6 +115,7 @@ import java.io.File
 import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
 
 internal enum class Panel(val title: String) {
     NONE(""), SPEED("Kecepatan"), VOLUME("Suara klip"), FILTER("Filter"), EFFECTS("Effect Studio"), ZOOM("Keyframe"), TEXT("Teks dan stiker"), MUSIC("Musik"),
@@ -266,6 +267,12 @@ fun EditorScreen(model: AppViewModel) {
     // Lapisan yang dipilih di garis waktu, dan mode layar penuh.
     var layer by remember(project.id) { mutableStateOf<String?>(null) }
     var full by remember { mutableStateOf(false) }
+    // Saat dijeda, bingkai perlu dikirim ulang setelah efek atau ukuran pratinjau berubah;
+    // tanpa itu lapisan shader bisa tampil hitam.
+    LaunchedEffect(preview, project.jj, project.jjTwin, project.jjPower, project.beats, panel, group, full) {
+        delay(250)
+        if (!preview.playing) preview.seek(preview.time)
+    }
     val chosen = project.texts.firstOrNull { it.id == layer }
 
     fun editLayer(id: String) {
