@@ -346,7 +346,7 @@ fun EditorScreen(model: AppViewModel) {
             else if (panel == Panel.NONE && chosen != null) LayerTools(model, project, preview, chosen, { layer = it }) { editLayer(chosen.id) }
             else if (panel == Panel.NONE) Tools(model, project, preview, target, { selected = it }) { panel = it }
             else Column(
-                Modifier.fillMaxWidth().heightIn(max = if (panel == Panel.EFFECTS) 380.dp else 300.dp).clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)).background(Ink.card)
+                Modifier.fillMaxWidth().heightIn(max = if (panel == Panel.EFFECTS || panel == Panel.ADD) 380.dp else 300.dp).clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)).background(Ink.card)
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
