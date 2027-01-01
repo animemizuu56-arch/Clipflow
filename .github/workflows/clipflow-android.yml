@@ -124,7 +124,7 @@ jobs:
           python3 - <<'PY'
           import hashlib, json, os
           apk = open("release/ClipFlow.apk", "rb").read()
-          info = {"versionCode": 100 + int(os.environ["GITHUB_RUN_NUMBER"]), "versionName": "3.4.0", "sha256": hashlib.sha256(apk).hexdigest(), "releaseNotes": "Edit foto dan buat JJ dari foto. Efek JJ baru: geser buram, putar ayun, lensa, warna pecah, kembar atas-bawah. Tombol bawah lebih besar dan rapi, panel edit lebih luas. Animasi logo langsung tampil. Subtitle lebih baik dan bisa tempel lirik."}
+          info = {"versionCode": 100 + int(os.environ["GITHUB_RUN_NUMBER"]), "versionName": "3.4.1", "sha256": hashlib.sha256(apk).hexdigest(), "releaseNotes": "Edit foto dan buat JJ dari foto. Efek JJ baru: geser buram, putar ayun, lensa, warna pecah, kembar atas-bawah. Tombol bawah lebih besar dan rapi, panel edit lebih luas. Animasi logo langsung tampil. Subtitle lebih baik dan bisa tempel lirik."}
           json.dump(info, open("release/latest.json", "w"))
           PY
 

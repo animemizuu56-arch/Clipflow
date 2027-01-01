@@ -72,7 +72,8 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -462,18 +463,24 @@ private fun Screen(
                 return lookAt(project, index, time, clip.start + (time - project.startOf(index)) * clip.speed)
             }
             val gpu = remember { if (Build.VERSION.SDK_INT >= 33) PreviewFx() else null }
-            // Lapisan berefek tidak ikut digambar ulang saat TextureView menerima bingkai baru, dan bingkai
-            // bisa datang terlambat di HP lambat. Selagi dijeda, gambar ulang berkala supaya tidak hitam.
-            var redraw by remember { mutableIntStateOf(0) }
-            LaunchedEffect(preview.playing, gpu) {
-                while (gpu != null && !preview.playing) {
-                    delay(150)
-                    redraw++
+            // Lapisan berefek tidak bisa diandalkan menggambar isi TextureView (bisa tampil hitam), jadi
+            // selagi efek aktif bingkainya disalin ke gambar biasa lalu gambar itu yang diolah shader.
+            var surface by remember { mutableStateOf<TextureView?>(null) }
+            var frame by remember { mutableStateOf<ImageBitmap?>(null) }
+            val activeNow by rememberUpdatedState({ look().fx.active })
+            LaunchedEffect(gpu, surface, preview.playing) {
+                val view = surface
+                if (gpu == null || view == null) return@LaunchedEffect
+                while (true) {
+                    if (preview.playing) withFrameMillis { } else delay(100)
+                    frame = if (activeNow() && view.isAvailable && view.width > 1 && view.height > 1) {
+                        val scale = minOf(1f, 720f / maxOf(view.width, view.height))
+                        view.getBitmap((view.width * scale).toInt().coerceAtLeast(1), (view.height * scale).toInt().coerceAtLeast(1))?.asImageBitmap()
+                    } else null
                 }
             }
             if (clip != null) Box(
                 Modifier.size(width, height).graphicsLayer {
-                    redraw
                     val fx = look().fx
                     this.clip = true
                     renderEffect = if (Build.VERSION.SDK_INT >= 33 && gpu != null && fx.active) gpu.effect(fx, size.width, size.height).asComposeRenderEffect() else null
@@ -503,7 +510,7 @@ private fun Screen(
                             .graphicsLayer { rotationZ = clip.turn.toFloat() },
                     ) {
                         AndroidView(
-                            factory = { TextureView(it).also { view -> preview.video.setVideoTextureView(view) } },
+                            factory = { TextureView(it).also { view -> preview.video.setVideoTextureView(view); surface = view } },
                             modifier = Modifier.fillMaxSize().graphicsLayer { scaleX = if (clip.mirror) -1f else 1f },
                             update = { view ->
                                 // Kilat dan gelap digambar sebagai lapisan, jadi filter hanya berubah bila klip berubah.
@@ -522,6 +529,19 @@ private fun Screen(
                                 }
                             },
                         )
+                        frame?.let { picture ->
+                            val (matrix, offset) = colorOf(clip, Look())
+                            val shift = offset * 255
+                            Image(
+                                picture, null,
+                                Modifier.fillMaxSize().graphicsLayer { scaleX = if (clip.mirror) -1f else 1f },
+                                contentScale = ContentScale.FillBounds,
+                                colorFilter = ColorFilter.colorMatrix(androidx.compose.ui.graphics.ColorMatrix(floatArrayOf(
+                                    matrix[0], matrix[1], matrix[2], 0f, shift, matrix[3], matrix[4], matrix[5], 0f, shift,
+                                    matrix[6], matrix[7], matrix[8], 0f, shift, 0f, 0f, 0f, 1f, 0f,
+                                ))),
+                            )
+                        }
                     }
                 }
             }
