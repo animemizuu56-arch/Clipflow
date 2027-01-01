@@ -371,6 +371,7 @@ class ClipFlowTest {
         assertEquals(1, model.project!!.beats.size)
         tool("Cari ketukan dari musik")
         rule.waitUntil(30_000) { model.busy.isEmpty() }
+        assertScreenShowsPicture()
         shot("13-jj")
         tap("Selesai")
         tool("Atur warna")
