@@ -72,6 +72,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -461,8 +462,15 @@ private fun Screen(
                 return lookAt(project, index, time, clip.start + (time - project.startOf(index)) * clip.speed)
             }
             val gpu = remember { if (Build.VERSION.SDK_INT >= 33) PreviewFx() else null }
+            // Lapisan berefek tidak ikut digambar ulang saat TextureView menerima bingkai baru. Selagi
+            // dijeda, paksa beberapa kali gambar ulang setelah ada perubahan supaya tidak tampak hitam.
+            var redraw by remember { mutableIntStateOf(0) }
+            LaunchedEffect(preview.playing, if (preview.playing) 0.0 else preview.time, project, clip?.id, width, height) {
+                if (!preview.playing) repeat(12) { delay(120); redraw++ }
+            }
             if (clip != null) Box(
                 Modifier.size(width, height).graphicsLayer {
+                    redraw
                     val fx = look().fx
                     this.clip = true
                     renderEffect = if (Build.VERSION.SDK_INT >= 33 && gpu != null && fx.active) gpu.effect(fx, size.width, size.height).asComposeRenderEffect() else null

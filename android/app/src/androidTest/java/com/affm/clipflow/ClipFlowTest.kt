@@ -70,6 +70,20 @@ class ClipFlowTest {
         File(dir, "$name.png").outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
     }
 
+    /** Pratinjau tidak boleh hitam saat efek aktif dan video dijeda. */
+    private fun assertScreenShowsPicture() {
+        val box = rule.onNodeWithContentDescription("Layar", useUnmergedTree = true).fetchSemanticsNode().boundsInWindow
+        val screen = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()!!
+        var lit = 0
+        var total = 0
+        for (i in 1..9) for (j in 1..9) {
+            val pixel = screen.getPixel((box.left + box.width * i / 10).toInt(), (box.top + box.height * j / 10).toInt())
+            total++
+            if (android.graphics.Color.red(pixel) + android.graphics.Color.green(pixel) + android.graphics.Color.blue(pixel) > 90) lit++
+        }
+        assertTrue("Pratinjau hitam: $lit/$total titik terang", lit > total / 2)
+    }
+
     private fun tap(text: String) {
         val label = rule.onAllNodesWithContentDescription(text)
         if (label.fetchSemanticsNodes().isNotEmpty()) label.onLast().performClick()
@@ -575,6 +589,7 @@ class ClipFlowTest {
         assertEquals("pro", project.jj)
         assertEquals(4.0, project.duration, 0.1)
         shot("29-jj-panel")
+        assertScreenShowsPicture()
         tap("Kembar atas-bawah")
         // Tepat di ketukan pertama (geser) dan kedua (putar), dilihat di pratinjau.
         tap("Selesai")
