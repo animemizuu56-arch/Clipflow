@@ -462,11 +462,14 @@ private fun Screen(
                 return lookAt(project, index, time, clip.start + (time - project.startOf(index)) * clip.speed)
             }
             val gpu = remember { if (Build.VERSION.SDK_INT >= 33) PreviewFx() else null }
-            // Lapisan berefek tidak ikut digambar ulang saat TextureView menerima bingkai baru. Selagi
-            // dijeda, paksa beberapa kali gambar ulang setelah ada perubahan supaya tidak tampak hitam.
+            // Lapisan berefek tidak ikut digambar ulang saat TextureView menerima bingkai baru, dan bingkai
+            // bisa datang terlambat di HP lambat. Selagi dijeda, gambar ulang berkala supaya tidak hitam.
             var redraw by remember { mutableIntStateOf(0) }
-            LaunchedEffect(preview.playing, if (preview.playing) 0.0 else preview.time, project, clip?.id, width, height) {
-                if (!preview.playing) repeat(12) { delay(120); redraw++ }
+            LaunchedEffect(preview.playing, gpu) {
+                while (gpu != null && !preview.playing) {
+                    delay(150)
+                    redraw++
+                }
             }
             if (clip != null) Box(
                 Modifier.size(width, height).graphicsLayer {

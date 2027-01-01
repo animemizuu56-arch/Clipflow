@@ -73,15 +73,20 @@ class ClipFlowTest {
     /** Pratinjau tidak boleh hitam saat efek aktif dan video dijeda. */
     private fun assertScreenShowsPicture() {
         val box = rule.onNodeWithContentDescription("Layar", useUnmergedTree = true).fetchSemanticsNode().boundsInWindow
-        val screen = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()!!
         var lit = 0
-        var total = 0
-        for (i in 1..9) for (j in 1..9) {
-            val pixel = screen.getPixel((box.left + box.width * i / 10).toInt(), (box.top + box.height * j / 10).toInt())
-            total++
-            if (android.graphics.Color.red(pixel) + android.graphics.Color.green(pixel) + android.graphics.Color.blue(pixel) > 90) lit++
+        // Bingkai video datang di jam asli, jadi beri waktu sambil jam Compose terus dimajukan.
+        runCatching {
+            rule.waitUntil(15_000) {
+                val screen = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()!!
+                lit = 0
+                for (i in 1..9) for (j in 1..9) {
+                    val pixel = screen.getPixel((box.left + box.width * i / 10).toInt(), (box.top + box.height * j / 10).toInt())
+                    if (android.graphics.Color.red(pixel) + android.graphics.Color.green(pixel) + android.graphics.Color.blue(pixel) > 90) lit++
+                }
+                lit > 40
+            }
         }
-        assertTrue("Pratinjau hitam: $lit/$total titik terang", lit > total / 2)
+        assertTrue("Pratinjau hitam: $lit/81 titik terang", lit > 40)
     }
 
     private fun tap(text: String) {
