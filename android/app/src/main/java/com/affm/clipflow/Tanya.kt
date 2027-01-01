@@ -5,8 +5,6 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.viewModelScope
-import java.net.HttpURLConnection
-import java.net.URL
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -83,7 +81,7 @@ class Tanya(private val model: AppViewModel) {
 
     private fun summary(p: Project): String = "rasio ${p.ratio}, durasi ${p.duration.roundToInt()} detik, ${p.clips.size} klip, " +
         "jedag-jedug ${p.jj}, ketukan ${p.beats.size}, musik ${if (p.music != null) "ada" else "belum ada"}, " +
-        "teks ${p.texts.size}, filter ${p.clips.map { it.filter }.distinct().joinToString("/")}"
+        "lapisan ${p.texts.size}, penanda ${p.markers.size}, subtitle ${if (p.texts.any { it.sub }) "ada" else "belum"}, filter ${p.clips.map { it.filter }.distinct().joinToString("/")}"
 
     fun ask(question: String) {
         val text = question.trim().take(600)
@@ -97,32 +95,16 @@ class Tanya(private val model: AppViewModel) {
         }
         val body = JSONObject().put("messages", history).put("project", summary(project)).toString()
         job = model.viewModelScope.launch {
-            val answer = runCatching { withContext(Dispatchers.IO) { post(body) } }
+            val answer = runCatching { withContext(Dispatchers.IO) { Cloud.post("", body.toByteArray(Charsets.UTF_8), "application/json") } }
             val reply = answer.getOrNull()
             messages.add(
                 when {
-                    reply == null -> ChatMessage(false, "Tidak bisa tersambung. Periksa internet lalu coba lagi.", failed = true)
+                    reply == null -> ChatMessage(false, Cloud.explain(answer.exceptionOrNull()), failed = true)
                     reply.optString("reply").isEmpty() -> ChatMessage(false, reply.optString("error", "AI belum bisa menjawab."), failed = true)
                     else -> ChatMessage(false, reply.getString("reply"), aiActions(reply.optJSONArray("actions") ?: JSONArray()))
                 },
             )
             asking = false
-        }
-    }
-
-    private fun post(body: String): JSONObject {
-        val c = URL(ADDRESS).openConnection() as HttpURLConnection
-        try {
-            c.connectTimeout = 15_000
-            c.readTimeout = 45_000
-            c.requestMethod = "POST"
-            c.doOutput = true
-            c.setRequestProperty("Content-Type", "application/json")
-            c.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
-            val stream = if (c.responseCode < 400) c.inputStream else c.errorStream
-            return JSONObject(stream.bufferedReader().use { it.readText() })
-        } finally {
-            c.disconnect()
         }
     }
 
@@ -137,9 +119,5 @@ class Tanya(private val model: AppViewModel) {
             model.project?.let { now -> if (changes.isNotEmpty()) model.edit(changes.fold(now) { p, change -> change.apply(p) }) }
             if (AiAction.FindBeats in message.actions) model.detectBeats()
         }
-    }
-
-    private companion object {
-        const val ADDRESS = "https://clipflow-tanya.clipflow-affm.workers.dev/tanya"
     }
 }

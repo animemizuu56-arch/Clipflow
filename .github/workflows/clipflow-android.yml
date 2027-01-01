@@ -124,7 +124,7 @@ jobs:
           python3 - <<'PY'
           import hashlib, json, os
           apk = open("release/ClipFlow.apk", "rb").read()
-          info = {"versionCode": 100 + int(os.environ["GITHUB_RUN_NUMBER"]), "versionName": "3.2.0", "sha256": hashlib.sha256(apk).hexdigest(), "releaseNotes": "Tanya ClipFlow, teman ngedit berbasis AI. Tampilan editor baru dengan penggaris waktu. Update cukup satu ketuk dan ukurannya terlihat. Tampilan pemberitahuan update baru."}
+          info = {"versionCode": 100 + int(os.environ["GITHUB_RUN_NUMBER"]), "versionName": "3.3.0", "sha256": hashlib.sha256(apk).hexdigest(), "releaseNotes": "Subtitle otomatis dari audio. Lapisan bertumpuk dengan tombol mata, penanda, dan potong semua lapisan. Bentuk baru. Animasi logo pembuka. Tanya ClipFlow kini lewat jalur server baru."}
           json.dump(info, open("release/latest.json", "w"))
           PY
 

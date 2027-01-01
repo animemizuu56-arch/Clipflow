@@ -32,6 +32,13 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class ClipFlowTest {
+    companion object {
+        init {
+            // Harus diatur sebelum aktivitas dibuka oleh rule.
+            SplashGate.enabled = false
+        }
+    }
+
     @get:Rule
     val rule = createAndroidComposeRule<MainActivity>(StandardTestDispatcher())
 
@@ -454,5 +461,79 @@ class ClipFlowTest {
         rule.waitUntil(90_000) { model.export is Export.Done || model.export is Export.Failed }
         assertTrue("Ekspor gagal", model.export is Export.Done)
         shot("10-ekspor-selesai")
+    }
+
+    @Test
+    fun lapisanBertumpukPenandaDanPisahSemua() {
+        buka()
+        rule.runOnUiThread { model.edit(model.project!!.copy(ratio = "9:16")) }
+        tap("Tambah lapisan")
+        shot("21-menu-tambah")
+        tap("Bentuk Bintang")
+        tap("Tambah lapisan")
+        tap("Bentuk Hati")
+        assertEquals(listOf("bintang", "hati"), model.project!!.texts.map { it.shape })
+        rule.onNodeWithContentDescription("Garis waktu").performTouchInput { swipeLeft(startX = right * 0.8f, endX = right * 0.5f, durationMillis = 400) }
+        rule.waitForIdle()
+        tap("Tandai")
+        assertEquals(1, model.project!!.markers.size)
+        shot("22-lapisan")
+        tool("Pisah semua")
+        assertEquals(2, model.project!!.clips.size)
+        assertEquals(4, model.project!!.texts.size)
+        rule.onAllNodesWithContentDescription("Sembunyikan lapisan")[0].performClick()
+        rule.waitForIdle()
+        assertEquals(1, model.project!!.texts.count { it.hidden })
+        rule.onAllNodesWithContentDescription("Lapisan")[0].performClick()
+        rule.waitForIdle()
+        shot("23-alat-lapisan")
+        tool("Gandakan")
+        assertEquals(5, model.project!!.texts.size)
+        tap("Lompat mundur")
+        tap("Layar penuh")
+        shot("24-layar-penuh")
+        tap("Keluar layar penuh")
+
+        val project = model.project!!
+        val store = Store(context)
+        store.save(project)
+        assertEquals(project, store.load().first { it.id == project.id })
+    }
+
+    @Test
+    fun eksporBentukDanTransparan() {
+        export(
+            Project(
+                name = "uji", clips = listOf(clip().copy(end = 1.5)),
+                texts = SHAPES.mapIndexed { i, (id, label) -> TextItem(text = label, shape = id, start = 0.0, end = 1.5, y = 0.1f + i * 0.07f, opacity = 0.6f, motion = "pudar") },
+                music = Music(asset("musik.m4a").path, "musik"), musicOff = true,
+            ),
+        )
+    }
+
+    @Test
+    fun barisSubtitleDariKata() {
+        val words = "halo semua selamat datang di video saya. hari ini kita belajar".split(" ").mapIndexed { i, w -> Word(w, i * 0.4, i * 0.4 + 0.3) }
+        val lines = Subtitles.lines(words, 10.0)
+        assertTrue("$lines", lines.size >= 2 && lines.all { it.sub && it.text.length <= 30 && it.end > it.start })
+        lines.zipWithNext().forEach { (a, b) -> assertTrue("Tumpang tindih: $a $b", a.end <= b.start + 0.001) }
+        assertEquals(words.joinToString(" ") { it.text }, lines.joinToString(" ") { it.text })
+    }
+
+    /** Ucapan nyata (suara sintetis bahasa Indonesia) ditulis oleh server menjadi subtitle. */
+    @Test
+    fun subtitleDariAudio() {
+        buka()
+        val music = Music(asset("ucapan.m4a").path, "ucapan")
+        // Perpanjang video supaya seluruh ucapan muat.
+        rule.runOnUiThread { model.edit(model.project!!.copy(music = music)) }
+        tool("Subtitle")
+        rule.runOnUiThread { model.subtitleError = "" }
+        tool("Buat subtitle")
+        rule.waitUntil(150_000) { model.busy.isEmpty() && (model.project!!.texts.any { it.sub } || model.subtitleError.isNotEmpty()) }
+        val text = model.project!!.texts.filter { it.sub }.joinToString(" ") { it.text }.lowercase()
+        assertTrue("Subtitle gagal: ${model.subtitleError} / $text", "video" in text)
+        tap("Selesai")
+        shot("25-subtitle")
     }
 }

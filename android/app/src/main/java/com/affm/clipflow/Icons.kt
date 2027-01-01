@@ -68,4 +68,13 @@ object Ic {
     val Rotate by lazy { icon("rotate", "M21 12a9 9 0 1 1-3-6.7 M21 4v5h-5") }
     val Blend by lazy { icon("blend", "M4 4h10v10H4z M10 10h10v10H10z") }
     val Picture by lazy { icon("picture", "M4 4h16v16H4z M4 16l5-5 4 4 3-3 4 4 M15 8h.01") }
+    val Marker by lazy { icon("marker", "M6 3h12v18l-6-4-6 4z") }
+    val ToStart by lazy { icon("tostart", "M5 5v14 M20 12H9 M14 6l-6 6 6 6") }
+    val ToEnd by lazy { icon("toend", "M19 5v14 M4 12h11 M10 6l6 6-6 6") }
+    val Expand by lazy { icon("expand", "M4 9V4h5 M15 4h5v5 M20 15v5h-5 M9 20H4v-5") }
+    val Shrink by lazy { icon("shrink", "M9 4v5H4 M20 9h-5V4 M15 20v-5h5 M4 15h5v5") }
+    val Caption by lazy { icon("caption", "M3 5h18v14H3z M7 11h4 M14 11h3 M7 15h10") }
+    val Layers by lazy { icon("layers", "M12 3l9 5-9 5-9-5z M3 13l9 5 9-5") }
+    val Up by lazy { icon("up", "M12 19V5 M5 12l7-7 7 7") }
+    val Down by lazy { icon("down", "M12 5v14 M19 12l-7 7-7-7") }
 }

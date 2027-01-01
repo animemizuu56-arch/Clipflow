@@ -348,6 +348,46 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Tulis ucapan pada audio menjadi lapisan subtitle; subtitle lama diganti. */
+    fun makeSubtitles(fromMusic: Boolean, language: String) {
+        val current = project ?: return
+        if (busy.isNotEmpty()) return
+        if (current.duration > Subtitles.MAX_SECONDS) {
+            toast("Subtitle otomatis maksimal 10 menit.")
+            return
+        }
+        busy = "Menyiapkan audio..."
+        viewModelScope.launch {
+            try {
+                val lines = Subtitles.make(getApplication(), current, fromMusic, language) { busy = it }
+                val now = project?.takeIf { it.id == current.id } ?: return@launch
+                if (lines.isEmpty()) toast("Tidak ada ucapan yang terdengar.")
+                else {
+                    edit(now.copy(texts = now.texts.filterNot { it.sub } + lines))
+                    toast("${lines.size} baris subtitle dibuat.")
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                android.util.Log.e("ClipFlow", "Subtitle", e)
+                subtitleError = e.message ?: "Subtitle gagal dibuat."
+                toast(subtitleError)
+            } finally {
+                busy = ""
+            }
+        }
+    }
+
+    var subtitleError by mutableStateOf("")
+
+    fun addShape(shape: String, at: Double): String? {
+        val now = project ?: return null
+        val from = at.coerceAtMost((now.duration - 0.5).coerceAtLeast(0.0))
+        val item = TextItem(text = SHAPES.first { it.first == shape }.second, shape = shape, start = from, end = (from + 3).coerceAtMost(now.duration), y = 0.5f, size = 0.08f)
+        edit(now.copy(texts = now.texts + item))
+        return item.id
+    }
+
     fun addPhoto(uri: Uri, at: Double) {
         val id = project?.id ?: return
         viewModelScope.launch {

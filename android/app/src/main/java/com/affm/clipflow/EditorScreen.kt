@@ -113,13 +113,14 @@ import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.roundToInt
 
-private enum class Panel(val title: String) {
+internal enum class Panel(val title: String) {
     NONE(""), SPEED("Kecepatan"), VOLUME("Suara klip"), FILTER("Filter"), EFFECTS("Effect Studio"), ZOOM("Keyframe"), TEXT("Teks dan stiker"), MUSIC("Musik"),
     RATIO("Ukuran layar"), JJ("Jedag-jedug"), ADJUST("Atur warna"), TURN("Putar"), TRANSITION("Transisi"),
+    ADD("Tambah ke video"), SUBTITLE("Subtitle otomatis"),
 }
 
 /** Pemutar pratinjau: daftar klip terpotong di ExoPlayer, musik di pemutar kedua. */
-private class Preview(context: android.content.Context) {
+internal class Preview(context: android.content.Context) {
     val video = ExoPlayer.Builder(context).build()
     val music = ExoPlayer.Builder(context).build().apply { repeatMode = Player.REPEAT_MODE_ALL }
     var project: Project? = null
@@ -173,7 +174,7 @@ private class Preview(context: android.content.Context) {
             music.clearMediaItems()
             next.music?.let { music.setMediaItem(MediaItem.fromUri(Uri.fromFile(File(it.file)))); music.prepare() }
         }
-        music.volume = next.music?.volume ?: 0f
+        music.volume = if (next.musicOff) 0f else next.music?.volume ?: 0f
         applyClip()
     }
 
@@ -229,7 +230,7 @@ private class Preview(context: android.content.Context) {
         time = (p.startOf(i) + video.currentPosition / 1000.0 / clip.speed).coerceAtMost(p.duration)
         p.music?.let { m ->
             val fade = if (p.musicFade) minOf(1.0, time / 1.0, (p.duration - time) / 1.5).coerceAtLeast(0.0) else 1.0
-            music.volume = m.volume * fade.toFloat()
+            music.volume = if (p.musicOff) 0f else m.volume * fade.toFloat()
         }
         if (video.playbackState == Player.STATE_ENDED) {
             time = p.duration
@@ -256,6 +257,18 @@ fun EditorScreen(model: AppViewModel) {
     // Teks/stiker yang dipilih, dan yang sedang menunggu titik lacak.
     var picked by remember(project.id) { mutableStateOf<String?>(null) }
     var aiming by remember(project.id) { mutableStateOf<String?>(null) }
+    // Lapisan yang dipilih di garis waktu, dan mode layar penuh.
+    var layer by remember(project.id) { mutableStateOf<String?>(null) }
+    var full by remember { mutableStateOf(false) }
+    val chosen = project.texts.firstOrNull { it.id == layer }
+
+    fun editLayer(id: String) {
+        val item = model.project?.texts?.firstOrNull { it.id == id } ?: return
+        preview.pause()
+        if (preview.time < item.start || preview.time >= item.end) preview.seek(item.start + 0.01)
+        picked = id
+        panel = Panel.TEXT
+    }
 
     DisposableEffect(preview) {
         val owner = context as ComponentActivity
@@ -277,22 +290,22 @@ fun EditorScreen(model: AppViewModel) {
     BackHandler {
         when {
             model.export != null -> model.closeExport()
+            full -> full = false
             panel != Panel.NONE -> panel = Panel.NONE
+            layer != null -> layer = null
             else -> model.close()
         }
     }
 
     Box(Modifier.fillMaxSize().background(Ink.bg)) {
         Column(Modifier.fillMaxSize().systemBarsPadding().imePadding()) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (!full) Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 RoundBtn(Ic.Back, "Kembali") { model.close() }
                 Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
                     Txt(project.name, 15, FontWeight.Bold, lines = 1)
-                    Txt("${project.ratio}, ${project.clips.size} klip", 11, color = Ink.muted, lines = 1)
+                    Txt("${project.ratio}, ${project.clips.size} klip, ${project.texts.size} lapisan", 11, color = Ink.muted, lines = 1)
                 }
-                RoundBtn(Ic.Undo, "Urungkan", enabled = model.canUndo) { preview.pause(); model.undo() }
-                Spacer(Modifier.width(6.dp))
-                RoundBtn(Ic.Redo, "Ulangi", enabled = model.canRedo) { preview.pause(); model.redo() }
+                RoundBtn(Ic.Settings, "Ukuran layar") { preview.pause(); panel = Panel.RATIO }
                 Spacer(Modifier.width(8.dp))
                 Btn("Ekspor", enabled = project.clips.isNotEmpty()) { preview.pause(); exportAsk = true }
             }
@@ -304,31 +317,34 @@ fun EditorScreen(model: AppViewModel) {
                     aiming = null
                 },
             )
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (!full) Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TimeLabel(preview, project.duration, Modifier.weight(1f))
+                Pill(Ic.Marker, "Tandai") { model.edit(project.toggleMarker(preview.time)) }
+                Pill(Ic.Spark, "Tanya ClipFlow") { preview.pause(); asking = true }
+            }
+            // Baris putar: urungkan, lompat, putar, gandakan, layar penuh.
+            Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 2.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                RoundBtn(Ic.Undo, "Urungkan", enabled = model.canUndo) { preview.pause(); model.undo() }
+                RoundBtn(Ic.Redo, "Ulangi", enabled = model.canRedo) { preview.pause(); model.redo() }
+                RoundBtn(Ic.ToStart, "Lompat mundur") { preview.pause(); preview.seek(stops(project).lastOrNull { it < preview.time - 0.05 } ?: 0.0) }
                 Box(
                     Modifier.size(48.dp).clip(CircleShape).background(Ink.accent).clickable { if (preview.playing) preview.pause() else preview.play() }
                         .semantics { contentDescription = if (preview.playing) "Jeda" else "Putar" },
                     Alignment.Center,
                 ) { Icon(if (preview.playing) Ic.Pause else Ic.Play, null, Modifier.size(20.dp), Ink.bg) }
-                Box(Modifier.weight(1f), Alignment.CenterEnd) {
-                    Row(
-                        Modifier.clip(CircleShape).background(Ink.raised).border(1.dp, Brush.linearGradient(listOf(Color.White.copy(alpha = 0.7f), Color.White.copy(alpha = 0.12f))), CircleShape)
-                            .clickable { preview.pause(); asking = true }.padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Icon(Ic.Spark, null, Modifier.size(16.dp), Ink.text)
-                        Txt("Tanya ClipFlow", 12, FontWeight.Bold, lines = 1)
-                    }
-                }
+                RoundBtn(Ic.ToEnd, "Lompat maju") { preview.pause(); preview.seek(stops(project).firstOrNull { it > preview.time + 0.05 } ?: project.duration) }
+                RoundBtn(Ic.Plus, "Tambah lapisan") { preview.pause(); layer = null; panel = Panel.ADD }
+                RoundBtn(if (full) Ic.Shrink else Ic.Expand, if (full) "Keluar layar penuh" else "Layar penuh") { full = !full; panel = Panel.NONE }
             }
-            Timeline(
-                model, project, preview, selected,
-                onSelect = { selected = if (selected == it) null else it },
+            if (!full) Timeline(
+                model, project, preview, selected, layer,
+                onSelect = { selected = if (selected == it) null else it; layer = null },
+                onLayer = { id -> if (layer == id) editLayer(id) else { layer = id; selected = null; panel = Panel.NONE } },
                 onTrim = { trimming = it },
-                onText = { picked = it; panel = Panel.TEXT },
             )
-            if (panel == Panel.NONE) Tools(model, project, preview, target, { selected = it }) { panel = it }
+            if (full) Spacer(Modifier.height(8.dp))
+            else if (panel == Panel.NONE && chosen != null) LayerTools(model, project, preview, chosen, { layer = it }) { editLayer(chosen.id) }
+            else if (panel == Panel.NONE) Tools(model, project, preview, target, { selected = it }) { panel = it }
             else Column(
                 Modifier.fillMaxWidth().heightIn(max = if (panel == Panel.EFFECTS) 380.dp else 300.dp).clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)).background(Ink.card)
                     .padding(16.dp),
@@ -342,7 +358,7 @@ fun EditorScreen(model: AppViewModel) {
                 }
                 key(panel) {
                     Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(10.dp)) {
-                        PanelBody(model, project, preview, panel, target, picked, { picked = it }) { id -> preview.pause(); aiming = id }
+                        PanelBody(model, project, preview, panel, target, picked, { picked = it }, { panel = it }) { id -> preview.pause(); aiming = id }
                     }
                 }
             }
@@ -486,147 +502,7 @@ private fun Screen(
 }
 
 @Composable
-private fun Timeline(
-    model: AppViewModel, project: Project, preview: Preview, selected: String?,
-    onSelect: (String) -> Unit, onTrim: (Boolean) -> Unit, onText: (String) -> Unit,
-) {
-    val density = LocalDensity.current
-    var scale by remember { mutableStateOf(56f) }
-    val second = scale.dp
-    val secondPx = with(density) { second.toPx() }
-    val add = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { model.addClips(it) }
-    BoxWithConstraints(
-        Modifier.fillMaxWidth().height(112.dp).clipToBounds()
-            .pointerInput(Unit) {
-                detectTransformGestures { _, pan, zoom, _ ->
-                    preview.pause()
-                    if (zoom != 1f) scale = (scale * zoom).coerceIn(14f, 200f)
-                    else preview.seek(preview.time - pan.x / (scale * density.density))
-                }
-            }
-            .semantics { contentDescription = "Garis waktu" },
-    ) {
-        val center = maxWidth / 2
-        val half = (constraints.maxWidth / 2) / secondPx
-        // Jendela waktu yang digambar; hanya bergeser tiap setengah layar, bukan tiap bingkai.
-        val step = half.coerceAtLeast(0.5f).toDouble()
-        val page by remember(preview, step) { derivedStateOf { floor(preview.time / step).toInt() } }
-        val shownFrom = page * step - half - 1
-        val shownTo = (page + 1) * step + half + 1
-        fun xOf(t: Double): Dp = center + second * (t - preview.time).toFloat()
-        var start = 0.0
-        project.clips.forEach { clip ->
-            val from = start
-            start += clip.duration
-            val visible = from < shownTo && start > shownFrom
-            if (visible) key(clip.id) {
-                val width = second * clip.duration.toFloat()
-                val on = clip.id == selected
-                Box(
-                    Modifier.offset { IntOffset(xOf(from).roundToPx(), 24.dp.roundToPx()) }.requiredSizeAt(width, 56.dp)
-                        .padding(horizontal = 1.dp).clip(RoundedCornerShape(10.dp)).background(Ink.raised)
-                        .border(if (on) 2.dp else 0.dp, if (on) Color.White else Color.Transparent, RoundedCornerShape(10.dp))
-                        .clickable { onSelect(clip.id) }.semantics { contentDescription = "Klip" },
-                ) {
-                    val tile = 56.dp
-                    val count = (width / tile).toInt() + 1
-                    repeat(count) { i ->
-                        val offset = tile * i
-                        val tileFrom = from + offset / second
-                        if (tileFrom < shownTo && tileFrom + tile / second > shownFrom) {
-                            val at = (clip.start + (offset / second) * clip.speed).toInt().coerceIn(0, clip.length.toInt())
-                            Thumb(clip.file, at, Modifier.offset(x = offset).size(tile))
-                        }
-                    }
-                    // Titik keyframe: ketuk untuk melompat ke sana.
-                    clip.keyframes.forEach { k ->
-                        val at = from + (k.time - clip.start) / clip.speed
-                        Box(
-                            Modifier.align(Alignment.CenterStart).offset(x = second * ((k.time - clip.start) / clip.speed).toFloat() - 9.dp)
-                                .size(18.dp).clickable { preview.pause(); preview.seek(at) }.semantics { contentDescription = "Titik keyframe" },
-                            Alignment.Center,
-                        ) { Box(Modifier.size(9.dp).rotate(45f).background(Ink.cyan).border(1.dp, Color.White)) }
-                    }
-                    if (clip.transition != "tidak") Box(Modifier.width(8.dp).fillMaxHeight().background(Ink.accent))
-                    if (clip.speed != 1f) Txt("${clip.speed}x", 11, FontWeight.Bold, modifier = Modifier.padding(6.dp).background(Color(0x99000000)).padding(horizontal = 4.dp))
-                }
-                if (on) listOf(true, false).forEach { isStart ->
-                    Box(
-                        Modifier.offset { IntOffset((if (isStart) xOf(from) - 14.dp else xOf(from) + width - 4.dp).roundToPx(), 24.dp.roundToPx()) }.size(18.dp, 56.dp).clip(RoundedCornerShape(7.dp)).background(Color.White)
-                            .draggable(
-                                rememberDraggableState { delta ->
-                                    val now = model.project ?: return@rememberDraggableState
-                                    val c = now.clips.firstOrNull { it.id == clip.id } ?: return@rememberDraggableState
-                                    val change = delta / secondPx * c.speed
-                                    model.change(
-                                        now.update(c.id) {
-                                            if (isStart) it.copy(start = (it.start + change).coerceIn(0.0, it.end - Project.MIN_CLIP))
-                                            else it.copy(end = (it.end + change).coerceIn(it.start + Project.MIN_CLIP, it.length))
-                                        },
-                                    )
-                                },
-                                Orientation.Horizontal,
-                                onDragStarted = { preview.pause(); model.checkpoint(); onTrim(true) },
-                                onDragStopped = { model.commit(); onTrim(false) },
-                            )
-                            .semantics { contentDescription = if (isStart) "Pangkas awal" else "Pangkas akhir" },
-                        Alignment.Center,
-                    ) { Box(Modifier.size(3.dp, 18.dp).background(Ink.bg)) }
-                }
-            }
-        }
-        val ruler = remember { Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF8A8A90.toInt() } }
-        Canvas(Modifier.fillMaxSize()) {
-            // Angka detik; jaraknya melebar saat garis waktu diperkecil.
-            val every = if (scale < 24f) 10 else if (scale < 50f) 5 else if (scale < 110f) 2 else 1
-            val now = preview.time
-            val first = floor(now - half - 1).toInt().coerceAtLeast(0)
-            val last = minOf(floor(now + half + 1).toInt(), project.duration.toInt())
-            ruler.textSize = 9.dp.toPx()
-            for (s in first..last) {
-                val x = center.toPx() + secondPx * (s - now).toFloat()
-                if (s % every == 0) drawIntoCanvas { it.nativeCanvas.drawText(clock(s.toDouble()), x + 3.dp.toPx(), 11.dp.toPx(), ruler) }
-                drawRect(Color.White.copy(alpha = if (s % every == 0) 0.35f else 0.16f), Offset(x, 2.dp.toPx()), Size(1.dp.toPx(), if (s % every == 0) 10.dp.toPx() else 5.dp.toPx()))
-            }
-        }
-        if (project.jj != "mati") Canvas(Modifier.fillMaxSize()) {
-            project.beats.forEach { b ->
-                val x = center.toPx() + secondPx * (b - preview.time).toFloat()
-                if (b < project.duration && x > 0 && x < size.width) drawCircle(Ink.accent, 2.5.dp.toPx(), Offset(x, 19.dp.toPx()))
-            }
-        }
-        RoundBtn(Ic.Plus, "Tambah klip", Modifier.offset { IntOffset((xOf(project.duration) + 16.dp).roundToPx(), 29.dp.roundToPx()) }) {
-            preview.pause()
-            add.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
-        }
-        project.texts.forEach { item ->
-            Box(
-                Modifier.offset { IntOffset(xOf(item.start).roundToPx(), 86.dp.roundToPx()) }.requiredSizeAt(second * (item.end - item.start).toFloat(), 20.dp)
-                    .clip(RoundedCornerShape(6.dp)).background(Ink.accent.copy(alpha = 0.22f)).clickable { onText(item.id) },
-            ) { Txt(item.text, 11, modifier = Modifier.padding(horizontal = 6.dp), lines = 1) }
-        }
-        Box(Modifier.offset { IntOffset(center.roundToPx() - 1.dp.roundToPx(), 14.dp.roundToPx()) }.width(2.dp).fillMaxHeight().background(Color.White))
-        Box(Modifier.offset { IntOffset(center.roundToPx() - 5.dp.roundToPx(), 12.dp.roundToPx()) }.size(10.dp).clip(CircleShape).background(Color.White))
-    }
-}
-
-/** Ukuran tepat walau lebih lebar dari layar, dengan posisi tetap di kiri. */
-private fun Modifier.requiredSizeAt(width: Dp, height: Dp) = layout { measurable, _ ->
-    val w = width.roundToPx().coerceAtLeast(1)
-    val h = height.roundToPx()
-    val placeable = measurable.measure(Constraints.fixed(w, h))
-    // Laporkan lebar 0 supaya induk tidak menggeser ke tengah.
-    layout(0, h) { placeable.place(0, 0) }
-}
-
-@Composable
-private fun Thumb(file: String, second: Int, modifier: Modifier) {
-    val picture by produceState(Thumbs.peek(file, second), file, second) { value = Thumbs.get(file, second) }
-    Box(modifier) { picture?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) } }
-}
-
-@Composable
-private fun Tool(icon: ImageVector, label: String, enabled: Boolean = true, onClick: () -> Unit) {
+internal fun Tool(icon: ImageVector, label: String, enabled: Boolean = true, onClick: () -> Unit) {
     val touch = remember { MutableInteractionSource() }
     Column(
         Modifier.width(72.dp).bounce(touch).clip(RoundedCornerShape(16.dp)).clickable(touch, LocalIndication.current, enabled = enabled, onClick = onClick).padding(vertical = 4.dp),
@@ -647,9 +523,15 @@ private fun Tools(model: AppViewModel, project: Project, preview: Preview, targe
     }
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)).background(Ink.card).horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp, vertical = 10.dp).semantics { contentDescription = "Alat" }) {
         val has = target != null
+        Tool(Ic.Plus, "Lapisan") { preview.pause(); open(Panel.ADD) }
+        Tool(Ic.Caption, "Subtitle", has) { preview.pause(); open(Panel.SUBTITLE) }
         Tool(Ic.Scissors, "Pisah", has) {
             val next = project.split(preview.time)
             if (next == null) model.toast("Geser garis putih ke tengah klip dulu.") else apply(next)
+        }
+        Tool(Ic.Layers, "Pisah semua", has) {
+            val next = project.splitAll(preview.time)
+            if (next == null) model.toast("Geser garis putih ke tengah klip atau lapisan dulu.") else apply(next)
         }
         Tool(Ic.Wand, "Auto potong", has) { preview.pause(); target?.let { model.autoCut(it.id) } }
         Tool(Ic.Trash, "Hapus", has && project.clips.size > 1) {
@@ -681,7 +563,7 @@ private fun Tools(model: AppViewModel, project: Project, preview: Preview, targe
 @Composable
 private fun PanelBody(
     model: AppViewModel, project: Project, preview: Preview, panel: Panel, clip: Clip?,
-    picked: String?, onPick: (String?) -> Unit, onAim: (String) -> Unit,
+    picked: String?, onPick: (String?) -> Unit, open: (Panel) -> Unit, onAim: (String) -> Unit,
 ) {
     // Slider: satu titik urungkan per geseran.
     var sliding by remember { mutableStateOf(false) }
@@ -769,6 +651,8 @@ private fun PanelBody(
             }
         }
         Panel.MUSIC -> MusicPanel(model, project, ::slide, ::done)
+        Panel.ADD -> AddPanel(model, project, preview, open, onPick)
+        Panel.SUBTITLE -> SubtitlePanel(model, project, ::slide, ::done)
         Panel.NONE -> Unit
     }
 }
@@ -866,10 +750,17 @@ private fun TextPanel(
     val keyboard = LocalSoftwareKeyboardController.current
     val visible by remember(preview, project) { derivedStateOf { project.texts.filter { preview.time >= it.start && preview.time < it.end } } }
     val active = visible.firstOrNull { it.id == picked } ?: visible.lastOrNull()
+    var renaming by remember { mutableStateOf<String?>(null) }
     val photo = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> if (uri != null) model.addPhoto(uri, preview.time) }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedTextField(draft, { draft = it.take(120) }, Modifier.weight(1f), placeholder = { Txt("Tulis teks atau emoji", 14, color = Ink.muted) })
-        Btn("Tambah", enabled = draft.isNotBlank() && project.duration > 0) {
+        val old = project.texts.firstOrNull { it.id == renaming }
+        if (old != null) Btn("Simpan", enabled = draft.isNotBlank()) {
+            model.edit(project.layer(old.id) { it.copy(text = draft.trim()) })
+            renaming = null
+            draft = ""
+            keyboard?.hide()
+        } else Btn("Tambah", enabled = draft.isNotBlank() && project.duration > 0) {
             val from = preview.time.coerceAtMost((project.duration - 0.5).coerceAtLeast(0.0))
             val item = TextItem(text = draft.trim(), start = from, end = (from + 3).coerceAtMost(project.duration))
             model.edit(project.copy(texts = project.texts + item))
@@ -882,6 +773,7 @@ private fun TextPanel(
     active?.let { item ->
         fun set(value: TextItem) = project.copy(texts = project.texts.map { if (it.id == value.id) value else it })
         Txt("\"${item.text}\". Geser dan cubit langsung di layar.", 13, FontWeight.Bold, lines = 2)
+        if (item.image == null && item.shape.isEmpty()) Btn("Ubah tulisan", Modifier.fillMaxWidth(), Style.SECONDARY, Ic.Edit) { renaming = item.id; draft = item.text }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Btn(if (item.track.isEmpty()) "Ikuti benda" else "Lacak ulang", Modifier.weight(1f), icon = Ic.Zoom) { onAim(item.id) }
             Btn("Lepas lacak", Modifier.weight(1f), Style.SECONDARY, enabled = item.track.isNotEmpty()) { model.edit(set(item.copy(track = emptyList(), x = 0.5f, y = 0.75f))) }
@@ -892,7 +784,9 @@ private fun TextPanel(
         ThinSlider(item.size, 0.035f..0.2f, done) { slide(set(item.copy(size = it))) }
         Txt("Tampil selama ${"%.1f".format(item.end - item.start)} detik", 13)
         ThinSlider((item.end - item.start).toFloat(), 0.5f..(project.duration - item.start).toFloat().coerceAtLeast(0.6f), done) { slide(set(item.copy(end = item.start + it))) }
-        if (item.image == null) Chips(listOf(0xFFFFFFFF to "Putih", 0xFFFFE14D to "Kuning", 0xFF9B7BFF to "Ungu", 0xFF111111 to "Hitam"), item.color) { model.edit(set(item.copy(color = it))) }
+        Txt("Tingkat tampak ${(item.opacity * 100).roundToInt()}%", 13)
+        ThinSlider(item.opacity, 0.1f..1f, done) { slide(set(item.copy(opacity = it))) }
+        if (item.image == null) Chips(LAYER_COLORS, item.color) { model.edit(set(item.copy(color = it))) }
         Btn("Hapus", Modifier.fillMaxWidth(), Style.DANGER, Ic.Trash) { model.edit(project.copy(texts = project.texts.filterNot { it.id == item.id })) }
     }
 }

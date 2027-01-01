@@ -7,7 +7,7 @@ const SYSTEM = [
   "Kalau ditanya hal lain, tolak dengan ramah satu kalimat dan ajak kembali ke editan.",
   "Bahasa Indonesia santai, singkat (maksimal 4 kalimat). Jangan mengarang fitur yang tidak ada. Jangan mengaku sudah menonton videonya: kamu hanya tahu ringkasan proyek.",
   "",
-  "Alat ClipFlow (bilah bawah): Pisah, Auto potong (buang jeda hening), Hapus, Teks (bisa stiker foto, gaya 3D, ikuti benda), Musik, JJ, Keyframe, Kecepatan, Filter, Efek, Suara, Atur warna, Transisi, Putar, Ukuran, Gandakan.",
+  "Alat ClipFlow (bilah bawah): Tambah (video, foto, musik, teks, bentuk), Subtitle otomatis dari audio, Pisah, Pisah semua lapisan, Auto potong (buang jeda hening), Teks (bisa stiker foto, gaya 3D, ikuti benda), Musik, JJ, Keyframe, Kecepatan, Filter, Efek, Suara, Atur warna, Transisi, Putar, Ukuran, Gandakan. Di garis waktu tiap lapisan punya tombol mata, dan ada tombol Tandai untuk penanda.",
   "",
   "Balas SELALU dengan satu objek JSON: {\"reply\":\"...\",\"actions\":[...]}",
   "\"actions\" hanya diisi kalau pengguna minta videonya diubah. Pilihan aksi:",
@@ -38,11 +38,65 @@ function parse(text) {
   return { reply: s, actions: [] };
 }
 
+// Aplikasi lewat fungsi Supabase (domain yang sama dengan unduhan update), karena sebagian
+// jaringan tidak bisa membuka workers.dev. Fungsi itu mengirim IP pengguna beserta kunci turunan;
+// di sini hanya sidik (SHA-256) kunci itu yang dikenal, diambil dari fungsi yang sama.
+const PROXY = 'https://ywntfkkkghdzkgzpswch.supabase.co/functions/v1/tanya';
+let proxyHash = '';
+
+async function sha256(text) {
+  const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+async function clientKey(request) {
+  const direct = request.headers.get('cf-connecting-ip') || 'x';
+  const key = request.headers.get('x-proxy-key');
+  if (!key) return direct;
+  if (!proxyHash) {
+    const r = await fetch(PROXY);
+    if (r.ok) proxyHash = (await r.json()).hash || '';
+  }
+  return proxyHash && (await sha256(key)) === proxyHash ? request.headers.get('x-client-ip') || direct : direct;
+}
+
+function base64(bytes) {
+  let s = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+
+/** Potongan audio (maks 60 detik) menjadi daftar kata berwaktu. Audio tidak disimpan. */
+async function subtitle(request, env, url) {
+  const audio = new Uint8Array(await request.arrayBuffer());
+  if (!audio.length) return json({ error: 'Audio kosong.' }, 400);
+  if (audio.length > 3_000_000) return json({ error: 'Potongan audio terlalu besar.' }, 413);
+  const language = url.searchParams.get('bahasa');
+  const input = { audio: base64(audio), task: 'transcribe' };
+  if (language === 'id' || language === 'en') input.language = language;
+  try {
+    const out = await env.AI.run('@cf/openai/whisper-large-v3-turbo', input);
+    const words = [];
+    for (const segment of out.segments || []) {
+      if ((segment.no_speech_prob || 0) > 0.85) continue;
+      const list = segment.words?.length ? segment.words : [{ word: segment.text, start: segment.start, end: segment.end }];
+      for (const w of list) words.push({ w: String(w.word || '').trim(), s: w.start, e: w.end });
+    }
+    return json({ words: words.filter((w) => w.w) });
+  } catch (e) {
+    console.log('whisper gagal', String(e).slice(0, 200));
+    return json({ error: 'Subtitle gagal dibuat. Jatah AI gratis hari ini mungkin habis.' }, 503);
+  }
+}
+
 export default {
   async fetch(request, env) {
-    if (request.method !== 'POST' || new URL(request.url).pathname !== '/tanya') return json({ error: 'Tidak ada.' }, 404);
-    const ip = request.headers.get('cf-connecting-ip') || 'x';
-    if (env.LIMIT && !(await env.LIMIT.limit({ key: ip })).success) return json({ error: 'Terlalu cepat. Tunggu sebentar ya.' }, 429);
+    const url = new URL(request.url);
+    const route = url.pathname;
+    if (request.method !== 'POST' || (route !== '/tanya' && route !== '/subtitle')) return json({ error: 'Tidak ada.' }, 404);
+    const ip = await clientKey(request);
+    if (env.LIMIT && !(await env.LIMIT.limit({ key: route + ip })).success) return json({ error: 'Terlalu cepat. Tunggu sebentar ya.' }, 429);
+    if (route === '/subtitle') return subtitle(request, env, url);
 
     const raw = await request.text();
     if (raw.length > 12000) return json({ error: 'Pertanyaannya terlalu panjang.' }, 413);

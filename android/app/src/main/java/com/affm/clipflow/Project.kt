@@ -50,6 +50,12 @@ data class TextItem(
     /** Berkas foto bila ini stiker gambar. */
     val image: String? = null,
     val track: List<TrackPoint> = emptyList(),
+    /** Nama bentuk bila lapisan ini bentuk (lihat SHAPES). */
+    val shape: String = "",
+    val hidden: Boolean = false,
+    val opacity: Float = 1f,
+    /** Dibuat oleh subtitle otomatis. */
+    val sub: Boolean = false,
 )
 
 data class Music(val file: String, val name: String, val volume: Float = 0.5f)
@@ -69,6 +75,9 @@ data class Project(
     /** Waktu ketukan di hasil akhir, urut naik. */
     val beats: List<Double> = emptyList(),
     val musicFade: Boolean = false,
+    /** Penanda buatan pengguna (detik di hasil akhir), urut naik. */
+    val markers: List<Double> = emptyList(),
+    val musicOff: Boolean = false,
 ) {
     val duration get() = clips.sumOf { it.duration }
     val aspect get() = when (ratio) { "16:9" -> 16f / 9; "1:1" -> 1f; "4:5" -> 4f / 5; else -> 9f / 16 }
@@ -96,6 +105,36 @@ data class Project(
         val parts = listOf(c.copy(end = at), c.copy(id = newId(), start = at))
         return copy(clips = clips.subList(0, i) + parts + clips.subList(i + 1, clips.size))
     }
+
+    /** Belah satu lapisan di posisi t. Null bila t tidak berada di tengahnya. */
+    fun splitLayer(id: String, t: Double): Project? {
+        val i = texts.indexOfFirst { it.id == id }
+        val item = texts.getOrNull(i) ?: return null
+        if (t - item.start < MIN_CLIP || item.end - t < MIN_CLIP) return null
+        return copy(texts = texts.subList(0, i) + item.copy(end = t) + item.copy(id = newId(), start = t) + texts.subList(i + 1, texts.size))
+    }
+
+    /** Belah klip video dan semua lapisan yang dilewati garis putih sekaligus. */
+    fun splitAll(t: Double): Project? {
+        var next = split(t)
+        texts.forEach { item -> (next ?: this).splitLayer(item.id, t)?.let { next = it } }
+        return next
+    }
+
+    /** Naikkan (+1) atau turunkan (-1) urutan tumpukan lapisan. */
+    fun raise(id: String, by: Int): Project {
+        val from = texts.indexOfFirst { it.id == id }
+        val to = from + by
+        if (from < 0 || to !in texts.indices) return this
+        return copy(texts = texts.toMutableList().also { it.add(to, it.removeAt(from)) })
+    }
+
+    fun toggleMarker(t: Double): Project {
+        val near = markers.filter { kotlin.math.abs(it - t) < 0.15 }
+        return copy(markers = if (near.isEmpty()) (markers + t).sorted() else markers - near.toSet())
+    }
+
+    fun layer(id: String, change: (TextItem) -> TextItem) = copy(texts = texts.map { if (it.id == id) change(it) else it })
 
     fun move(id: String, by: Int): Project {
         val from = clips.indexOfFirst { it.id == id }
@@ -143,9 +182,9 @@ fun Project.toJson(): JSONObject = JSONObject()
             .put("effects", JSONArray(c.effects.map { it.toJson() }))
     }))
     .put("texts", JSONArray(texts.map { JSONObject().put("id", it.id).put("text", it.text).put("start", it.start).put("end", it.end).put("y", it.y.toDouble()).put("size", it.size.toDouble()).put("color", it.color)
-        .put("x", it.x.toDouble()).put("angle", it.angle.toDouble()).put("depth", it.depth).put("motion", it.motion).put("image", it.image ?: "")
+        .put("x", it.x.toDouble()).put("angle", it.angle.toDouble()).put("depth", it.depth).put("motion", it.motion).put("image", it.image ?: "").put("shape", it.shape).put("hidden", it.hidden).put("opacity", it.opacity.toDouble()).put("sub", it.sub)
         .put("track", JSONArray(it.track.map { p -> JSONObject().put("t", p.time).put("x", p.x.toDouble()).put("y", p.y.toDouble()).put("s", p.size.toDouble()) })) }))
-    .put("jj", jj).put("jjPower", jjPower.toDouble()).put("beats", JSONArray(beats)).put("musicFade", musicFade)
+    .put("jj", jj).put("jjPower", jjPower.toDouble()).put("beats", JSONArray(beats)).put("musicFade", musicFade).put("markers", JSONArray(markers)).put("musicOff", musicOff)
     .put("music", music?.let { JSONObject().put("file", it.file).put("name", it.name).put("volume", it.volume.toDouble()) } ?: JSONObject.NULL)
 
 private fun JSONArray.objects() = (0 until length()).map { getJSONObject(it) }
@@ -168,10 +207,13 @@ fun projectFromJson(x: JSONObject) = Project(
             it.optDouble("x", 0.5).toFloat(), it.optDouble("angle", 0.0).toFloat(), it.optBoolean("depth"), it.optString("motion", "diam"),
             it.optString("image").ifEmpty { null },
             it.optJSONArray("track")?.objects().orEmpty().map { p -> TrackPoint(p.getDouble("t"), p.getDouble("x").toFloat(), p.getDouble("y").toFloat(), p.getDouble("s").toFloat()) },
+            it.optString("shape"), it.optBoolean("hidden"), it.optDouble("opacity", 1.0).toFloat(), it.optBoolean("sub"),
         )
     },
     music = x.optJSONObject("music")?.let { Music(it.getString("file"), it.getString("name"), it.getDouble("volume").toFloat()) },
     jj = x.optString("jj", "mati"), jjPower = x.optDouble("jjPower", 1.0).toFloat(),
     beats = x.optJSONArray("beats")?.let { a -> (0 until a.length()).map { a.getDouble(it) } }.orEmpty(),
     musicFade = x.optBoolean("musicFade"),
+    markers = x.optJSONArray("markers")?.let { a -> (0 until a.length()).map { a.getDouble(it) } }.orEmpty(),
+    musicOff = x.optBoolean("musicOff"),
 )

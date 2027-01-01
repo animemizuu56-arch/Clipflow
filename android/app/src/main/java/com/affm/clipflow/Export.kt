@@ -197,27 +197,58 @@ object Exporter {
             item
         }
         val sequences = mutableListOf(EditedMediaItemSequence.Builder(items).build())
-        project.music?.let { music ->
-            // Musik diulang lalu dipotong sendiri, supaya hasil tidak lebih panjang dari videonya.
-            val length = withContext(Dispatchers.IO) { millis(music.file) }
-            val total = (project.duration * 1000).toLong()
-            if (length > 0) {
-                val tracks = (0 until total step length).map { at ->
-                    val media = MediaItem.Builder().setUri(Uri.fromFile(File(music.file))).setClippingConfiguration(
-                        MediaItem.ClippingConfiguration.Builder().setEndPositionMs(min(length, total - at)).build(),
-                    ).build()
-                    val length = min(length, total - at) / 1000.0
-                    val fadeIn = if (project.musicFade && at == 0L) 1.0 else 0.0
-                    val fadeOut = if (project.musicFade && at + (length * 1000).toLong() >= total) 1.5 else 0.0
-                    EditedMediaItem.Builder(media).setRemoveVideo(true).setEffects(Effects(listOf(Gain(music.volume, fadeIn, fadeOut, length)), emptyList())).build()
-                }
-                sequences.add(EditedMediaItemSequence.Builder(tracks).build())
-            }
-        }
+        val music = project.music?.takeUnless { project.musicOff }
+        if (music != null) musicSequence(project, music, music = true)?.let { sequences.add(it) }
         val composition = Composition.Builder(sequences)
         // Campuran klip bersuara dan bisu butuh trek suara penuh.
         if (project.clips.any { sound[it.file] == false }) composition.experimentalSetForceAudioTrack(true)
         run(context, composition.build(), output, progress)
+    }
+
+    /** Musik diulang lalu dipotong sendiri, supaya hasil tidak lebih panjang dari videonya. */
+    private suspend fun musicSequence(project: Project, track: Music, music: Boolean): EditedMediaItemSequence? {
+        val length = withContext(Dispatchers.IO) { millis(track.file) }
+        val total = (project.duration * 1000).toLong()
+        if (length <= 0 || total <= 0) return null
+        val items = (0 until total step length).map { at ->
+            val media = MediaItem.Builder().setUri(Uri.fromFile(File(track.file))).setClippingConfiguration(
+                MediaItem.ClippingConfiguration.Builder().setEndPositionMs(min(length, total - at)).build(),
+            ).build()
+            val seconds = min(length, total - at) / 1000.0
+            val fadeIn = if (music && project.musicFade && at == 0L) 1.0 else 0.0
+            val fadeOut = if (music && project.musicFade && at + (seconds * 1000).toLong() >= total) 1.5 else 0.0
+            val sound = if (music) listOf<AudioProcessor>(Gain(track.volume, fadeIn, fadeOut, seconds)) else emptyList()
+            EditedMediaItem.Builder(media).setRemoveVideo(true).setEffects(Effects(sound, emptyList())).build()
+        }
+        return EditedMediaItemSequence.Builder(items).build()
+    }
+
+    /** Hanya suara, sejajar dengan garis waktu, untuk ditulis menjadi subtitle. */
+    suspend fun audio(context: Context, project: Project, fromMusic: Boolean, output: File) {
+        val composition = if (fromMusic) {
+            val sequence = project.music?.let { musicSequence(project, it, music = false) }
+            Composition.Builder(listOf(requireNotNull(sequence) { "Belum ada musik." })).build()
+        } else {
+            val sound = withContext(Dispatchers.IO) { project.clips.map { it.file }.distinct().associateWith { hasAudio(it) } }
+            require(sound.values.any { it }) { "Video ini tidak punya suara." }
+            val items = project.clips.map { clip ->
+                val media = MediaItem.Builder().setUri(Uri.fromFile(File(clip.file))).setClippingConfiguration(
+                    MediaItem.ClippingConfiguration.Builder().setStartPositionMs((clip.start * 1000).toLong()).setEndPositionMs((clip.end * 1000).toLong()).build(),
+                ).build()
+                val processors = mutableListOf<AudioProcessor>()
+                if (clip.speed != 1f) processors.add(
+                    Effects.createExperimentalSpeedChangingEffect(object : SpeedProvider {
+                        override fun getSpeed(timeUs: Long) = clip.speed
+                        override fun getNextSpeedChangeTimeUs(timeUs: Long) = C.TIME_UNSET
+                    }).first,
+                )
+                EditedMediaItem.Builder(media).setRemoveVideo(true).setEffects(Effects(processors, emptyList())).build()
+            }
+            val builder = Composition.Builder(listOf(EditedMediaItemSequence.Builder(items).build()))
+            if (sound.values.any { !it }) builder.experimentalSetForceAudioTrack(true)
+            builder.build()
+        }
+        run(context, composition, output) {}
     }
 
     private suspend fun run(context: Context, composition: Composition, output: File, progress: (Float) -> Unit) =
