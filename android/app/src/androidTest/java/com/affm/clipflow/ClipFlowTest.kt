@@ -590,6 +590,7 @@ class ClipFlowTest {
         assertEquals(4.0, project.duration, 0.1)
         shot("29-jj-panel")
         assertScreenShowsPicture()
+        shot("29b-jj-pratinjau")
         tap("Kembar atas-bawah")
         // Tepat di ketukan pertama (geser) dan kedua (putar), dilihat di pratinjau.
         tap("Selesai")
