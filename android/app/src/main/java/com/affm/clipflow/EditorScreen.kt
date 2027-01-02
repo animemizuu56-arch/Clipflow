@@ -333,9 +333,9 @@ fun EditorScreen(model: AppViewModel) {
             if (!full) Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 RoundBtn(Ic.Back, "Kembali") { model.close() }
                 Txt(project.name, 14, FontWeight.Bold, modifier = Modifier.weight(1f).padding(horizontal = 10.dp), lines = 1)
-                Btn("Tanya", Modifier.semantics { contentDescription = "Tanya ClipFlow" }, Style.SECONDARY, Ic.Spark) { preview.pause(); asking = true }
+                Btn("Tanya", Modifier.semantics { contentDescription = "Tanya ClipFlow" }, Style.SECONDARY) { preview.pause(); asking = true }
                 Spacer(Modifier.width(6.dp))
-                Btn(project.ratio, Modifier.semantics { contentDescription = "Ukuran layar" }, Style.SECONDARY, Ic.Ratio) { preview.pause(); panel = Panel.RATIO }
+                Btn(project.ratio, Modifier.semantics { contentDescription = "Ukuran layar" }, Style.SECONDARY) { preview.pause(); panel = Panel.RATIO }
                 Spacer(Modifier.width(8.dp))
                 Btn("Ekspor", enabled = project.clips.isNotEmpty()) { preview.pause(); exportAsk = true }
             }
