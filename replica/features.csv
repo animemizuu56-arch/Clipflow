@@ -1,0 +1,16 @@
+feature,area,priority,original,clone,notes
+Penjelajah efek per kategori,efek,must,yes,yes,Versi 3.5.0
+Contoh bergambar tiap efek,efek,should,yes,partial,Hanya Android 13+
+Pengatur parameter efek,efek,must,yes,yes,
+Titik gerak efek,efek,must,yes,partial,Per efek; belum per parameter dan belum ada kurva
+Efek warna dan cahaya,efek,must,yes,partial,Sebagian jenis
+Efek blur dan distorsi,efek,must,yes,partial,Sebagian jenis
+Efek 3D,efek,could,yes,partial,"Balik, bulatkan, silinder, terowongan; bentuk padat belum"
+Efek pada lapisan teks dan gambar,efek,should,yes,no,Efek baru untuk klip utama
+Cari efek dan daftar terakhir dipakai,efek,could,yes,no,
+Lapisan bertumpuk dengan tombol mata,garis waktu,must,yes,partial,Teks stiker bentuk; video masih satu jalur
+Penanda ketukan,garis waktu,must,yes,yes,
+Lembar proyek baru (rasio resolusi fps latar),proyek,should,yes,partial,Hanya rasio; diatur di editor
+Gambar bebas dan vektor,lapisan,could,yes,no,
+Kamera dan objek nol,lapisan,could,yes,no,
+Templat,proyek,could,yes,no,Perlu templat buatan sendiri

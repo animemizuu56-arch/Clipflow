@@ -101,15 +101,29 @@ class PreviewFx {
 }
 
 /** Ekspor: efek Media3 dengan shader yang sama. */
-class FxEffect(private val at: (Long) -> Fx) : GlEffect {
+class FxEffect(private val at: (Long) -> Fx) : ShaderEffect(GLSL, { program, us, size ->
+    val fx = at(us)
+    program.setFloatsUniform("uRes", size)
+    program.setFloatsUniform("uMove", fx.move())
+    program.setFloatsUniform("uBlur", fx.blur())
+    program.setFloatsUniform("uWarp", fx.warp())
+    true
+})
+
+private const val PASS = "precision highp float;\nuniform sampler2D uTex;\nvarying vec2 vUv;\nvoid main() { gl_FragColor = texture2D(uTex, vUv); }\n"
+
+/** Satu lintasan shader GLSL. [fill] mengisi uniform; false berarti bingkai diteruskan apa adanya. */
+open class ShaderEffect(private val fragment: String, private val fill: (GlProgram, Long, FloatArray) -> Boolean) : GlEffect {
     override fun toGlShaderProgram(context: Context, useHdr: Boolean): GlShaderProgram = object : BaseGlShaderProgram(useHdr, 1) {
-        private val program = try {
-            GlProgram(VERTEX, GLSL).apply {
+        private fun compile(source: String) = try {
+            GlProgram(VERTEX, source).apply {
                 setBufferAttribute("aFramePosition", GlUtil.getNormalizedCoordinateBounds(), GlUtil.HOMOGENEOUS_COORDINATE_VECTOR_SIZE)
             }
         } catch (e: GlUtil.GlException) {
             throw VideoFrameProcessingException(e)
         }
+        private val program = compile(fragment)
+        private val pass = compile(PASS)
         private var size = floatArrayOf(1f, 1f)
 
         override fun configure(inputWidth: Int, inputHeight: Int): Size {
@@ -119,14 +133,11 @@ class FxEffect(private val at: (Long) -> Fx) : GlEffect {
 
         override fun drawFrame(inputTexId: Int, presentationTimeUs: Long) {
             try {
-                val fx = at(presentationTimeUs)
                 program.use()
-                program.setSamplerTexIdUniform("uTex", inputTexId, 0)
-                program.setFloatsUniform("uRes", size)
-                program.setFloatsUniform("uMove", fx.move())
-                program.setFloatsUniform("uBlur", fx.blur())
-                program.setFloatsUniform("uWarp", fx.warp())
-                program.bindAttributesAndUniforms()
+                val on = fill(program, presentationTimeUs, size)
+                val used = if (on) program else pass.also { it.use() }
+                used.setSamplerTexIdUniform("uTex", inputTexId, 0)
+                used.bindAttributesAndUniforms()
                 GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
                 GlUtil.checkGlError()
             } catch (e: GlUtil.GlException) {
@@ -138,6 +149,7 @@ class FxEffect(private val at: (Long) -> Fx) : GlEffect {
             super.release()
             try {
                 program.delete()
+                pass.delete()
             } catch (e: GlUtil.GlException) {
                 throw VideoFrameProcessingException(e)
             }

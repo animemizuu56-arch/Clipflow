@@ -214,46 +214,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
 
-    /**
-     * Apply a complete stack received from the trusted local React WebView.
-     * Values are checked against the native catalog before entering the project model.
-     */
-    fun replaceEffectStackFromBridge(clipId: String, message: String) {
-        val current = project ?: return
-        val clip = current.clips.firstOrNull { it.id == clipId } ?: return
-        val next = runCatching {
-            val root = JSONObject(message)
-            require(root.optInt("version") == 1 && root.optString("type") == "effectStackChanged")
-            val array = root.getJSONObject("payload").getJSONArray("effects")
-            require(array.length() <= 30) { "Terlalu banyak efek dalam satu klip." }
-            (0 until array.length()).mapNotNull { index ->
-                val raw = array.getJSONObject(index)
-                val type = raw.optString("type")
-                val definition = EffectCatalog.definition(type) ?: return@mapNotNull null
-                val parsed = EffectLayer.fromJson(raw)
-                val start = parsed.start.coerceIn(0.0, clip.duration)
-                val end = if (parsed.end == Double.MAX_VALUE) clip.duration else parsed.end.coerceIn(start, clip.duration)
-                val frames = parsed.keyframes.filter { it.time in 0.0..clip.duration }.map { frame ->
-                    frame.copy(values = EffectCatalog.normalize(definition, frame.values))
-                }.sortedBy { it.time }
-                parsed.copy(
-                    start = start,
-                    end = end,
-                    parameters = EffectCatalog.normalize(definition, parsed.parameters),
-                    keyframes = frames,
-                )
-            }
-        }.getOrElse {
-            android.util.Log.w("ClipFlow", "React effect bridge rejected payload", it)
-            return
-        }
-        if (clip.effects == next) return
-        // Live slider updates are persisted without creating dozens of undo checkpoints.
-        change(current.update(clipId) { it.copy(effects = next) })
-        commit()
-    }
-
-    /** Tambahkan satu efek baru ke stack klip yang dipilih. */
     fun addEffect(clipId: String, type: String) {
         val current = project ?: return
         val clip = current.clips.firstOrNull { it.id == clipId } ?: return

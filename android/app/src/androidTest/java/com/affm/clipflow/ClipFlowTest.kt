@@ -226,6 +226,19 @@ class ClipFlowTest {
         assertEquals("yes", meta(output, MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO))
     }
 
+    /** Setiap shader efek harus bisa dikompilasi sebagai AGSL (pratinjau) dan GLSL (ekspor). */
+    @Test
+    fun semuaShaderEfekBisaDipakai() {
+        val broken = EffectCatalog.all.mapNotNull { d -> runCatching { android.graphics.RuntimeShader(d.agsl()) }.exceptionOrNull()?.let { "${d.id}: ${it.message}" } }
+        assertTrue("AGSL gagal: $broken", broken.isEmpty())
+        val layers = EffectCatalog.all.map { EffectLayer(type = it.id) }
+        val failed = layers.chunked(8).mapNotNull { group ->
+            runCatching { export(Project(name = "uji", ratio = "1:1", clips = listOf(clip().copy(end = 0.6, effects = group)))) }
+                .exceptionOrNull()?.let { "${group.map { it.type }}: ${it.message} ${it.cause?.message}" }
+        }
+        assertTrue("GLSL gagal: $failed", failed.isEmpty())
+    }
+
     @Test
     fun eksporLandscape() {
         val output = export(Project(name = "uji", ratio = "16:9", fit = "pad", clips = listOf(clip().copy(end = 1.5))))
@@ -373,6 +386,18 @@ class ClipFlowTest {
         rule.waitUntil(30_000) { model.busy.isEmpty() }
         assertScreenShowsPicture()
         shot("13-jj")
+
+        // Penjelajah efek: kategori, isi, lalu pengatur satu efek.
+        tap("Selesai")
+        tool("Efek klip")
+        shot("32-kategori-efek")
+        rule.onNodeWithText("Warna & Cahaya").performScrollTo().performClick()
+        shot("33-efek-warna")
+        rule.onNodeWithContentDescription("Efek Geser Hue").performScrollTo().performClick()
+        rule.waitForIdle()
+        assertEquals("hue", model.project!!.clips.first().effects.single().type)
+        assertScreenShowsPicture()
+        shot("34-atur-efek")
         tap("Selesai")
         tool("Atur warna")
         shot("14-atur-warna")

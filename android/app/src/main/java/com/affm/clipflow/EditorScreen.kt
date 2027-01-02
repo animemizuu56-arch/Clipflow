@@ -6,6 +6,7 @@ import android.content.Intent
 import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
 import android.graphics.Paint
+import android.graphics.RuntimeShader
 import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Build
@@ -120,7 +121,7 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 
 internal enum class Panel(val title: String) {
-    NONE(""), SPEED("Kecepatan"), VOLUME("Suara klip"), FILTER("Filter"), EFFECTS("Effect Studio"), ZOOM("Keyframe"), TEXT("Teks dan stiker"), MUSIC("Musik"),
+    NONE(""), SPEED("Kecepatan"), VOLUME("Suara klip"), FILTER("Filter"), EFFECTS("Efek"), ZOOM("Keyframe"), TEXT("Teks dan stiker"), MUSIC("Musik"),
     RATIO("Ukuran layar"), JJ("Jedag-jedug"), ADJUST("Atur warna"), TURN("Putar"), TRANSITION("Transisi"),
     ADD("Tambah ke video"), SUBTITLE("Subtitle otomatis"),
 }
@@ -137,6 +138,8 @@ internal class Preview(context: android.content.Context) {
     private var processing = false
 
     private fun applyEffects(clip: Clip?) {
+        // Android 13+ memakai shader di lapisan pratinjau, bukan jalur olah video pemutar.
+        if (Build.VERSION.SDK_INT >= 33) return
         val key = clip?.let { it.id to it.effects.hashCode() }
         if (key == appliedEffectKey) return
         appliedEffectKey = key
@@ -152,6 +155,7 @@ internal class Preview(context: android.content.Context) {
             if (origin == Long.MIN_VALUE) origin = presentationTimeUs
             (presentationTimeUs - origin) / 1_000_000.0 / clip.speed
         })
+        refresh()
     }
 
     /** Posisi terbaru yang belum dikirim karena dekoder masih mencari posisi sebelumnya. */
@@ -482,7 +486,8 @@ private fun Screen(
                 delay(250)
                 preview.refresh()
             }
-            val activeNow by rememberUpdatedState({ look().fx.active })
+            val activeNow by rememberUpdatedState({ look().fx.active || (gpu != null && clip?.effects?.any { it.enabled } == true) })
+            val shaders = remember { HashMap<String, RuntimeShader>() }
             LaunchedEffect(gpu, surface, preview.playing) {
                 val view = surface
                 if (gpu == null || view == null) return@LaunchedEffect
@@ -498,7 +503,23 @@ private fun Screen(
                 Modifier.size(width, height).graphicsLayer {
                     val fx = look().fx
                     this.clip = true
-                    renderEffect = if (Build.VERSION.SDK_INT >= 33 && gpu != null && fx.active) gpu.effect(fx, size.width, size.height).asComposeRenderEffect() else null
+                    renderEffect = if (Build.VERSION.SDK_INT >= 33 && gpu != null) {
+                        // Urutannya sama dengan ekspor: efek klip dulu, lalu jedag-jedug.
+                        val local = (preview.time - project.startOf(project.clips.indexOfFirst { it.id == clip.id }.coerceAtLeast(0))).coerceIn(0.0, clip.duration)
+                        var chain: android.graphics.RenderEffect? = null
+                        fun add(next: android.graphics.RenderEffect) {
+                            chain = chain?.let { android.graphics.RenderEffect.createChainEffect(next, it) } ?: next
+                        }
+                        clip.effects.filter { it.enabled }.forEach { layer ->
+                            val definition = EffectCatalog.definition(layer.type)
+                            val values = layer.valuesAt(local)
+                            if (definition != null && values.isNotEmpty()) {
+                                add(definition.preview(shaders.getOrPut(layer.id) { RuntimeShader(definition.agsl()) }, values, local, size.width, size.height))
+                            }
+                        }
+                        if (fx.active) add(gpu.effect(fx, size.width, size.height))
+                        chain?.asComposeRenderEffect()
+                    } else null
                 },
                 Alignment.Center,
             ) {
@@ -612,7 +633,7 @@ private fun PanelBody(
             EffectDemoStrip("filter", c.filter) { id -> model.edit(project.update(c.id) { it.copy(filter = id) }) }
             Btn("Terapkan ke semua klip", Modifier.fillMaxWidth(), Style.SECONDARY) { model.edit(project.copy(clips = project.clips.map { it.copy(filter = c.filter) })) }
         }
-        Panel.EFFECTS -> clip?.let { c -> key(c.id) { val index = project.clips.indexOfFirst { it.id == c.id }; /* Dibulatkan 0,1 detik supaya WebView tidak diperbarui tiap bingkai. */ val at by remember(preview, project, c.id) { derivedStateOf { if (index >= 0) floor((preview.time - project.startOf(index)).coerceIn(0.0, c.duration) * 10) / 10 else 0.0 } }; ReactEffectStudioPanel(model, project, c, at) { localTime -> preview.pause(); preview.seek(project.startOf(index) + localTime) } } }
+        Panel.EFFECTS -> clip?.let { c -> key(c.id) { EffectBrowser(model, project, preview, c) } }
         Panel.ZOOM -> clip?.let { ZoomPanel(project, preview, it, ::slide, ::done) { next -> model.edit(next) } }
         Panel.RATIO -> {
             Chips(listOf("9:16" to "9:16", "4:5" to "4:5", "1:1" to "1:1", "16:9" to "16:9"), project.ratio) { model.edit(project.copy(ratio = it)) }
@@ -680,59 +701,6 @@ private fun PanelBody(
     }
 }
 
-@Composable
-private fun EffectStudioPanel(model: AppViewModel, project: Project, preview: Preview, clip: Clip) {
-    var selectedId by remember(clip.id) { mutableStateOf(clip.effects.lastOrNull()?.id) }
-    val selected = clip.effects.firstOrNull { it.id == selectedId }
-    val definition = selected?.let { EffectCatalog.definition(it.type) }
-    val index = project.clips.indexOfFirst { it.id == clip.id }
-    val localTime = (preview.time - project.startOf(index)).coerceIn(0.0, clip.duration)
-    Txt("Efek pada klip", 13, color = Ink.muted)
-    if (clip.effects.isEmpty()) Txt("Belum ada efek. Tambahkan efek untuk membangun stack.", 13, color = Ink.muted)
-    clip.effects.forEachIndexed { effectIndex, layer ->
-        val info = EffectCatalog.definition(layer.type)
-        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (layer.id == selectedId) Ink.raised else Ink.bg).clickable { selectedId = layer.id }.padding(10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Column(Modifier.weight(1f)) { Txt(info?.name ?: layer.type, 14, FontWeight.SemiBold); Txt(if (layer.enabled) "${layer.keyframes.size} keyframe" else "Dinonaktifkan", 11, color = Ink.muted) }
-            Btn("↑", style = Style.SECONDARY, enabled = effectIndex > 0) { model.moveEffect(clip.id, layer.id, -1) }
-            Btn("↓", style = Style.SECONDARY, enabled = effectIndex < clip.effects.lastIndex) { model.moveEffect(clip.id, layer.id, 1) }
-            Btn(if (layer.enabled) "On" else "Off", style = if (layer.enabled) Style.PRIMARY else Style.SECONDARY) { model.toggleEffect(clip.id, layer.id) }
-            Btn("×", style = Style.SECONDARY) { model.removeEffect(clip.id, layer.id); selectedId = clip.effects.firstOrNull { it.id != layer.id }?.id }
-        }
-    }
-    Txt("Tambahkan efek", 13, FontWeight.Bold)
-    EffectCatalog.all.groupBy { it.category }.forEach { (category, effects) ->
-        Txt(category, 11, color = Ink.muted)
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-            effects.forEach { effect -> Btn(effect.name, style = Style.SECONDARY) { model.addEffect(clip.id, effect.id); selectedId = model.project?.clips?.firstOrNull { it.id == clip.id }?.effects?.lastOrNull()?.id } }
-        }
-    }
-    if (selected != null && definition != null) {
-        Spacer(Modifier.height(4.dp)); Txt(definition.name, 15, FontWeight.Bold); Txt(definition.description, 12, color = Ink.muted)
-        var sliding by remember(selected.id) { mutableStateOf(false) }
-        definition.parameters.forEach { parameter ->
-            val value = selected.parameters[parameter.id] ?: parameter.default
-            Txt("${parameter.label}: ${"%.2f".format(value)}", 12)
-            ThinSlider(value, parameter.minimum..parameter.maximum, { if (sliding) { sliding = false; model.commit() } }) { next ->
-                val current = model.project ?: return@ThinSlider
-                if (!sliding) { model.checkpoint(); sliding = true }
-                model.change(current.update(clip.id) { c -> c.copy(effects = c.effects.map { layer -> if (layer.id == selected.id) layer.copy(parameters = layer.parameters + (parameter.id to next.coerceIn(parameter.minimum, parameter.maximum))) else layer }) })
-            }
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Btn("Tambah keyframe", Modifier.weight(1f), Style.PRIMARY, icon = Ic.Diamond, enabled = selected.type == "shake") { model.setEffectKeyframe(clip.id, selected.id, localTime) }
-            Btn("Hapus keyframe", Modifier.weight(1f), Style.SECONDARY, enabled = selected.keyframes.any { kotlin.math.abs(it.time - localTime) < 0.08 }) { model.updateEffect(clip.id, selected.id) { layer -> layer.copy(keyframes = layer.keyframes.filterNot { kotlin.math.abs(it.time - localTime) < 0.08 }) } }
-        }
-        Txt("Playhead: ${clock(localTime)}", 12, color = Ink.muted)
-        selected.keyframes.sortedBy { it.time }.forEach { frame ->
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Txt("◆  ${clock(frame.time)}", 12, modifier = Modifier.weight(1f))
-                Btn("Ke sini", style = Style.SECONDARY) { preview.seek(project.startOf(index) + frame.time) }
-                Btn("Hapus", style = Style.SECONDARY) { model.updateEffect(clip.id, selected.id) { layer -> layer.copy(keyframes = layer.keyframes.filterNot { it.time == frame.time }) } }
-            }
-        }
-    }
-    Txt("Renderer aktif: Blur (nilai tetap) dan Shake (keyframe). Efek lain belum dirender.", 11, color = Ink.muted)
-}
 @Composable
 private fun ZoomPanel(project: Project, preview: Preview, clip: Clip, slide: (Project) -> Unit, done: () -> Unit, edit: (Project) -> Unit) {
     val local = preview.time - project.startOf(project.clips.indexOfFirst { it.id == clip.id })

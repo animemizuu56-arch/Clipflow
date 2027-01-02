@@ -1,106 +1,82 @@
+@file:androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+
 package com.affm.clipflow
 
-import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.graphics.Color
-import android.graphics.Matrix
-import android.graphics.Paint
-import android.graphics.RadialGradient
-import android.graphics.Shader
+import android.graphics.RenderEffect
+import android.graphics.RuntimeShader
+import android.os.Build
+import androidx.annotation.RequiresApi
 import androidx.media3.common.Effect
-import androidx.media3.effect.BitmapOverlay
-import androidx.media3.effect.GaussianBlur
-import androidx.media3.effect.MatrixTransformation
-import androidx.media3.effect.OverlayEffect
-import androidx.media3.effect.TextureOverlay
-import kotlin.math.cos
-import kotlin.math.sin
 
 /**
- * Renderer bersama untuk preview ExoPlayer dan Media3 Transformer.
- * Semua efek di sini dipakai oleh preview dan ekspor agar hasilnya konsisten.
+ * Efek klip dihitung di GPU. Badan shader yang sama dipakai sebagai AGSL (pratinjau, Android 13+)
+ * dan GLSL (ekspor, serta pratinjau Android lama), supaya hasilnya sama.
  */
+private const val HEADER = """
+uniform float2 uRes;
+uniform float4 uP;
+uniform float uTime;
+
+float2 mirrored(float2 p) { return float2(1.0) - abs(mod(p, float2(2.0)) - float2(1.0)); }
+float unit() { return max(uRes.x, uRes.y) / 1920.0 / uRes.x; }
+float luma(float3 c) { return dot(c, float3(0.2126, 0.7152, 0.0722)); }
+float chroma(float3 c) { return max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b)); }
+float hueOf(float3 c) {
+    float high = max(c.r, max(c.g, c.b));
+    float span = chroma(c);
+    if (span < 0.001) return 0.0;
+    float h = high == c.r ? (c.g - c.b) / span : (high == c.g ? (c.b - c.r) / span + 2.0 : (c.r - c.g) / span + 4.0);
+    return fract(h / 6.0);
+}
+float3 turnHue(float3 c, float turn) {
+    float a = turn * 6.28318;
+    float3 k = float3(0.57735);
+    return c * cos(a) + cross(k, c) * sin(a) + k * dot(k, c) * (1.0 - cos(a));
+}
+float hash(float2 p) { return fract(sin(dot(p, float2(12.9898, 78.233))) * 43758.5453); }
+float2 disc(float i, float n) {
+    float r = sqrt((i + 0.5) / n);
+    float a = i * 2.39996;
+    return float2(cos(a), sin(a) * uRes.x / uRes.y) * r;
+}
+float2 spin(float2 p, float a) { return float2(cos(a) * p.x - sin(a) * p.y, sin(a) * p.x + cos(a) * p.y); }
+float2 square(float2 uv) { float2 d = uv - 0.5; d.x *= uRes.x / uRes.y; return d; }
+float2 unsquare(float2 d) { d.x *= uRes.y / uRes.x; return d + 0.5; }
+"""
+
+/** AGSL untuk pratinjau Android 13+. */
+fun EffectDefinition.agsl(): String = "uniform shader image;\n" + HEADER.replace(
+    "float unit()", "float4 tap(float2 q) { return float4(image.eval(mirrored(q) * uRes)); }\nfloat unit()",
+) + shader + "\nhalf4 main(float2 coord) { return half4(clamp(fx(coord / uRes), 0.0, 1.0)); }\n"
+
+/** GLSL untuk ekspor. */
+fun EffectDefinition.glsl(): String =
+    "precision highp float;\n#define float2 vec2\n#define float3 vec3\n#define float4 vec4\nuniform sampler2D uTex;\nvarying vec2 vUv;\n" +
+        HEADER.replace("float unit()", "float4 tap(float2 q) { vec2 m = mirrored(q); return texture2D(uTex, vec2(m.x, 1.0 - m.y)); }\nfloat unit()") +
+        // Semua uniform harus terpakai, kalau tidak GlProgram menolak mengisinya.
+        shader + "\nvoid main() { vec4 c = fx(vec2(vUv.x, 1.0 - vUv.y)); if (uTime < -1.0e6) c = vec4(uP.x, uRes.x, uTime, 1.0); gl_FragColor = clamp(c, 0.0, 1.0); }\n"
+
+/** Satu efek klip pratinjau sebagai RenderEffect. */
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
+fun EffectDefinition.preview(shader: RuntimeShader, values: Map<String, Float>, time: Double, width: Float, height: Float): RenderEffect {
+    shader.setFloatUniform("uRes", width, height)
+    shader.setFloatUniform("uP", pack(values))
+    shader.setFloatUniform("uTime", time.toFloat())
+    return RenderEffect.createRuntimeShaderEffect(shader, "image")
+}
+
 object EffectRenderer {
-    /** Effect types with a native preview/export implementation. */
-    val supportedTypes = setOf("blur", "shake", "vignette")
-
-    fun build(clip: Clip, timeInClip: (Long) -> Double): List<Effect> {
-        val rendered = mutableListOf<Effect>()
-
-        clip.effects.filter { it.enabled }.forEach { layer ->
-            when (layer.type) {
-                "blur" -> {
-                    // GaussianBlur adalah efek GPU Media3 yang sama pada preview dan ekspor.
-                    val values = layer.valuesAt(0.0)
-                    val radius = values["radius"] ?: 0f
-                    val quality = values["quality"] ?: 2f
-                    if (radius > 0.1f && values.isNotEmpty()) {
-                        rendered.add(GaussianBlur(radius, quality.coerceIn(1f, 3f)))
-                    }
-                }
-                "shake" -> {
-                    rendered.add(MatrixTransformation { presentationTimeUs ->
-                        val time = timeInClip(presentationTimeUs)
-                        val values = layer.valuesAt(time)
-                        if (values.isEmpty()) {
-                            Matrix()
-                        } else {
-                            val intensity = (values["intensity"] ?: 0f).coerceIn(0f, 1f)
-                            val frequency = (values["frequency"] ?: 12f).coerceIn(1f, 30f)
-                            val rotation = (values["rotation"] ?: 0f).coerceIn(0f, 20f)
-                            val phase = time.toFloat() * frequency * 6.2831855f
-                            Matrix().apply {
-                                postTranslate(
-                                    sin(phase) * intensity * 0.035f,
-                                    cos(phase * 0.83f) * intensity * 0.025f,
-                                )
-                                postRotate(sin(phase * 0.71f) * rotation * intensity)
-                            }
-                        }
-                    })
-                }
-                "vignette" -> {
-                    val overlay = object : BitmapOverlay() {
-                        private val bitmap = Bitmap.createBitmap(512, 512, Bitmap.Config.ARGB_8888)
-                        private val canvas = Canvas(bitmap)
-                        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-                        private var lastKey: List<Int>? = null
-
-                        override fun getBitmap(presentationTimeUs: Long): Bitmap {
-                            val values = layer.valuesAt(timeInClip(presentationTimeUs))
-                            val strength = (values["strength"] ?: 0f).coerceIn(0f, 1f)
-                            val size = (values["size"] ?: 0.65f).coerceIn(0f, 1f)
-                            val feather = (values["feather"] ?: 0.7f).coerceIn(0f, 1f)
-                            val key = listOf(
-                                (strength * 255).toInt(),
-                                (size * 1000).toInt(),
-                                (feather * 1000).toInt(),
-                            )
-                            if (key != lastKey) {
-                                lastKey = key
-                                bitmap.eraseColor(Color.TRANSPARENT)
-                                if (strength > 0.001f && values.isNotEmpty()) {
-                                    val radius = 362f
-                                    val inner = (size - feather * 0.55f).coerceIn(0f, 0.99f)
-                                    paint.shader = RadialGradient(
-                                        256f,
-                                        256f,
-                                        radius,
-                                        intArrayOf(Color.TRANSPARENT, Color.argb(key[0], 0, 0, 0)),
-                                        floatArrayOf(inner, 1f),
-                                        Shader.TileMode.CLAMP,
-                                    )
-                                    canvas.drawRect(0f, 0f, 512f, 512f, paint)
-                                    paint.shader = null
-                                }
-                            }
-                            return bitmap
-                        }
-                    }
-                    rendered.add(OverlayEffect(mutableListOf<TextureOverlay>(overlay)))
-                }
-            }
+    /** Efek Media3 untuk tumpukan efek klip, berurutan dari atas daftar. */
+    fun build(clip: Clip, timeInClip: (Long) -> Double): List<Effect> = clip.effects.filter { it.enabled }.mapNotNull { layer ->
+        val definition = EffectCatalog.definition(layer.type) ?: return@mapNotNull null
+        ShaderEffect(definition.glsl()) { program, us, size ->
+            val time = timeInClip(us)
+            val values = layer.valuesAt(time)
+            program.setFloatsUniform("uRes", size)
+            // Di luar rentang waktunya efek dibuat netral dengan melewati shader.
+            program.setFloatsUniform("uP", definition.pack(values))
+            program.setFloatUniform("uTime", time.toFloat())
+            values.isNotEmpty()
         }
-        return rendered
     }
 }

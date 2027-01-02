@@ -4,37 +4,6 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-val repositoryRoot = rootProject.projectDir.parentFile
-val reactLabDirectory = File(repositoryRoot, "react-lab")
-val reactLabAssets = layout.buildDirectory.dir("generated/reactLabAssets")
-
-val buildReactLab by tasks.registering(Exec::class) {
-    workingDir(reactLabDirectory)
-    commandLine("bash", "-lc", "npm install --no-audit --no-fund && npm run build")
-    inputs.files(fileTree(reactLabDirectory) {
-        exclude("node_modules/**", "dist/**")
-    })
-    outputs.dir(File(reactLabDirectory, "dist"))
-    doLast {
-        val builtIndex = File(reactLabDirectory, "dist/index.html")
-        check(builtIndex.isFile) { "React Effect Studio: dist/index.html tidak ditemukan" }
-        val html = builtIndex.readText()
-        check(!html.contains("/src/main.tsx")) { "React Effect Studio: APK mencoba memuat source TypeScript, bukan bundle produksi" }
-        check(html.contains(".js")) { "React Effect Studio: entry JavaScript hasil build tidak ditemukan di index.html" }
-        val assets = File(reactLabDirectory, "dist/assets")
-        check(assets.isDirectory && assets.listFiles()?.any { it.extension == "js" } == true) {
-            "React Effect Studio: bundle JavaScript dist/assets kosong"
-        }
-        println("React Effect Studio bundle tervalidasi: ${assets.listFiles()?.size ?: 0} aset")
-    }
-}
-
-val copyReactLabAssets by tasks.registering(Copy::class) {
-    dependsOn(buildReactLab)
-    from(File(reactLabDirectory, "dist"))
-    into(reactLabAssets.map { it.dir("react-lab") })
-}
-
 android {
     namespace = "com.affm.clipflow"
     compileSdk = 36
@@ -44,7 +13,7 @@ android {
         minSdk = 26
         targetSdk = 36
         versionCode = System.getenv("CLIPFLOW_VERSION_CODE")?.toIntOrNull() ?: (100 + (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0))
-        versionName = "3.4.1"
+        versionName = "3.5.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -59,8 +28,6 @@ android {
             }
         }
     }
-
-    sourceSets.getByName("main").assets.srcDir(reactLabAssets)
 
     buildFeatures {
         compose = true
@@ -95,7 +62,6 @@ dependencies {
     implementation(platform("androidx.compose:compose-bom:2025.12.00"))
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.material3:material3")
-    implementation("androidx.webkit:webkit:1.14.0")
     implementation("androidx.media3:media3-transformer:1.8.0")
     implementation("androidx.media3:media3-effect:1.8.0")
     implementation("androidx.media3:media3-common:1.8.0")
@@ -108,8 +74,4 @@ dependencies {
     androidTestImplementation("androidx.test:runner:1.7.0")
     androidTestImplementation("androidx.test.espresso:espresso-core:3.7.0")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
-}
-
-tasks.named("preBuild").configure {
-    dependsOn(copyReactLabAssets)
 }
