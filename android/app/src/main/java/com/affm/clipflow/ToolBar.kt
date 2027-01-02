@@ -5,7 +5,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -20,7 +19,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -58,13 +56,14 @@ fun ToolGrid(actions: List<Action>, columns: Int, name: String) {
     }
 }
 
-private val GROUPS = listOf("Tambah" to Ic.Plus, "Potong" to Ic.Scissors, "Efek" to Ic.Bolt, "Warna" to Ic.Filter, "Teks" to Ic.Text, "Audio" to Ic.Music)
-
-/** Bilah bawah: enam kelompok besar; isinya terbuka tepat di atasnya. */
+/**
+ * Bilah bawah punya dua keadaan saja. Belum memilih klip: hal yang ditambahkan ke video.
+ * Satu klip dipilih: semua alat untuk klip itu, sekali ketuk, tanpa kelompok tersembunyi.
+ */
 @Composable
 internal fun ToolBar(
-    model: AppViewModel, project: Project, preview: Preview, target: Clip?, group: String?,
-    onGroup: (String?) -> Unit, onSelect: (String?) -> Unit, open: (Panel) -> Unit,
+    model: AppViewModel, project: Project, preview: Preview, target: Clip?, editing: Boolean,
+    more: Boolean, onMore: () -> Unit, onSelect: (String?) -> Unit, open: (Panel) -> Unit,
 ) {
     fun apply(next: Project) {
         preview.pause()
@@ -75,68 +74,56 @@ internal fun ToolBar(
         open(panel)
     }
     val has = target != null
-    val actions = when (group) {
-        "Potong" -> listOf(
-            Action(Ic.Scissors, "Pisah", has) {
-                val next = project.split(preview.time)
-                if (next == null) model.toast("Geser garis putih ke tengah klip dulu.") else apply(next)
-            },
-            Action(Ic.Layers, "Pisah semua", has) {
-                val next = project.splitAll(preview.time)
-                if (next == null) model.toast("Geser garis putih ke tengah klip atau lapisan dulu.") else apply(next)
-            },
-            Action(Ic.Wand, "Auto potong", has) { preview.pause(); target?.let { model.autoCut(it.id) } },
-            Action(Ic.Trash, "Hapus", has && project.clips.size > 1) {
-                target?.let { apply(project.copy(clips = project.clips.filterNot { c -> c.id == it.id })); onSelect(null) }
-            },
-            Action(Ic.Copy, "Gandakan", has) {
-                target?.let {
-                    val i = project.clips.indexOfFirst { c -> c.id == it.id }
-                    apply(project.copy(clips = project.clips.toMutableList().also { list -> list.add(i + 1, it.copy(id = newId())) }))
-                }
-            },
-            Action(Ic.ArrowLeft, "Ke depan", has && project.clips.firstOrNull()?.id != target?.id) { target?.let { apply(project.move(it.id, -1)); onSelect(it.id) } },
-            Action(Ic.ArrowRight, "Ke belakang", has && project.clips.lastOrNull()?.id != target?.id) { target?.let { apply(project.move(it.id, 1)); onSelect(it.id) } },
-            Action(Ic.Speed, "Kecepatan", has) { show(Panel.SPEED) },
-        )
-        "Efek" -> listOf(
-            Action(Ic.Bolt, "JJ", has) { show(Panel.JJ) },
-            Action(Ic.Diamond, "Keyframe", has) { show(Panel.ZOOM) },
-            Action(Ic.Wand, "Efek klip", has) { show(Panel.EFFECTS) },
-            Action(Ic.Blend, "Transisi", has && project.clips.size > 1) { show(Panel.TRANSITION) },
-        )
-        "Warna" -> listOf(
-            Action(Ic.Filter, "Filter", has) { show(Panel.FILTER) },
-            Action(Ic.Sliders, "Atur warna", has) { show(Panel.ADJUST) },
-            Action(Ic.Rotate, "Putar", has) { show(Panel.TURN) },
-        )
-        "Teks" -> listOf(
-            Action(Ic.Text, "Tulisan") { show(Panel.TEXT) },
-            Action(Ic.Caption, "Subtitle", has) { show(Panel.SUBTITLE) },
-        )
-        "Audio" -> listOf(
-            Action(Ic.Music, "Musik") { show(Panel.MUSIC) },
-            Action(Ic.Volume, "Suara klip", has) { show(Panel.VOLUME) },
-        )
-        else -> emptyList()
-    }
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)).background(Ink.card)) {
-        if (actions.isNotEmpty()) ToolGrid(actions, 4, "Alat")
-        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp)) {
-            GROUPS.forEach { (name, icon) ->
-                val on = group == name
-                Column(
-                    Modifier.weight(1f).height(64.dp).clip(RoundedCornerShape(14.dp)).background(if (on) Ink.accent else Color.Transparent)
-                        .clickable { if (name == "Tambah") { onGroup(null); show(Panel.ADD) } else onGroup(if (on) null else name) }
-                        .semantics { contentDescription = "Grup $name" },
-                    Arrangement.Center, Alignment.CenterHorizontally,
-                ) {
-                    val color = if (on) Ink.bg else Ink.text
-                    Icon(icon, null, Modifier.size(24.dp), color)
-                    Spacer(Modifier.height(4.dp))
-                    Box { Txt(name, 11, FontWeight.Bold, color, lines = 1) }
-                }
+        if (!editing || target == null) {
+            Txt("Mau potong, beri efek, atau ubah warna? Ketuk Edit klip.", 12, color = Ink.muted, modifier = Modifier.fillMaxWidth().padding(top = 10.dp), align = TextAlign.Center)
+            ToolGrid(
+                listOf(
+                    Action(Ic.Plus, "Tambah") { show(Panel.ADD) },
+                    Action(Ic.Scissors, "Edit klip", has) { preview.pause(); target?.let { onSelect(it.id) } },
+                    Action(Ic.Music, "Musik") { show(Panel.MUSIC) },
+                    Action(Ic.Text, "Tulisan") { show(Panel.TEXT) },
+                    Action(Ic.Caption, "Subtitle", has) { show(Panel.SUBTITLE) },
+                    Action(Ic.Bolt, "JJ", has) { show(Panel.JJ) },
+                ),
+                6, "Alat",
+            )
+        } else {
+            val number = project.clips.indexOfFirst { it.id == target.id } + 1
+            Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 10.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Txt("Mengedit klip $number dari ${project.clips.size}", 13, FontWeight.Bold, modifier = Modifier.weight(1f))
+                Btn("Tutup klip", style = Style.SECONDARY, icon = Ic.Check) { onSelect(null) }
             }
+            val common = listOf(
+                Action(Ic.Scissors, "Pisah") {
+                    val next = project.split(preview.time)
+                    if (next == null) model.toast("Geser garis putih ke tengah klip dulu.") else apply(next)
+                },
+                Action(Ic.Trash, "Hapus", project.clips.size > 1) {
+                    apply(project.copy(clips = project.clips.filterNot { it.id == target.id })); onSelect(null)
+                },
+                Action(Ic.Speed, "Kecepatan") { show(Panel.SPEED) },
+                Action(Ic.Volume, "Suara") { show(Panel.VOLUME) },
+                Action(Ic.Wand, "Efek") { show(Panel.EFFECTS) },
+                Action(Ic.Filter, "Warna") { show(Panel.FILTER) },
+                Action(Ic.Diamond, "Gerakan") { show(Panel.ZOOM) },
+                Action(Ic.Blend, "Transisi", project.clips.size > 1) { show(Panel.TRANSITION) },
+                Action(Ic.Copy, "Gandakan") {
+                    apply(project.copy(clips = project.clips.toMutableList().also { list -> list.add(number, target.copy(id = newId())) }))
+                },
+                Action(Ic.Layers, if (more) "Tutup lagi" else "Lainnya") { onMore() },
+            )
+            val rest = listOf(
+                Action(Ic.Rotate, "Putar") { show(Panel.TURN) },
+                Action(Ic.Wand, "Auto potong") { preview.pause(); model.autoCut(target.id) },
+                Action(Ic.Scissors, "Pisah semua") {
+                    val next = project.splitAll(preview.time)
+                    if (next == null) model.toast("Geser garis putih ke tengah klip atau lapisan dulu.") else apply(next)
+                },
+                Action(Ic.ArrowLeft, "Ke depan", number > 1) { apply(project.move(target.id, -1)) },
+                Action(Ic.ArrowRight, "Ke belakang", number < project.clips.size) { apply(project.move(target.id, 1)) },
+            )
+            ToolGrid(if (more) common + rest else common, 5, "Alat")
         }
     }
 }

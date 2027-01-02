@@ -121,8 +121,8 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 
 internal enum class Panel(val title: String) {
-    NONE(""), SPEED("Kecepatan"), VOLUME("Suara klip"), FILTER("Filter"), EFFECTS("Efek"), ZOOM("Keyframe"), TEXT("Teks dan stiker"), MUSIC("Musik"),
-    RATIO("Ukuran layar"), JJ("Jedag-jedug"), ADJUST("Atur warna"), TURN("Putar"), TRANSITION("Transisi"),
+    NONE(""), SPEED("Kecepatan"), VOLUME("Suara klip"), FILTER("Warna"), EFFECTS("Efek"), ZOOM("Gerakan"), TEXT("Teks dan stiker"), MUSIC("Musik"),
+    RATIO("Ukuran layar"), JJ("Jedag-jedug"), ADJUST("Warna"), TURN("Putar"), TRANSITION("Transisi"),
     ADD("Tambah ke video"), SUBTITLE("Subtitle otomatis"),
 }
 
@@ -273,8 +273,8 @@ fun EditorScreen(model: AppViewModel) {
     var selected by remember(project.id) { mutableStateOf<String?>(null) }
     var panel by remember(project.id) { mutableStateOf(if (model.startOnJj) Panel.JJ else Panel.NONE) }
     LaunchedEffect(project.id) { model.startOnJj = false }
-    // Kelompok alat yang sedang terbuka di atas bilah bawah.
-    var group by remember(project.id) { mutableStateOf<String?>(null) }
+    // Baris alat tambahan saat mengedit klip.
+    var more by remember(project.id) { mutableStateOf(false) }
     var trimming by remember { mutableStateOf(false) }
     var exportAsk by remember { mutableStateOf(false) }
     var asking by remember(project.id) { mutableStateOf(false) }
@@ -286,7 +286,7 @@ fun EditorScreen(model: AppViewModel) {
     var full by remember { mutableStateOf(false) }
     // Saat dijeda, bingkai perlu dikirim ulang setelah efek atau ukuran pratinjau berubah;
     // tanpa itu lapisan shader bisa tampil hitam.
-    LaunchedEffect(preview, project.jj, project.jjTwin, project.jjPower, project.beats, panel, group, full) {
+    LaunchedEffect(preview, project.jj, project.jjTwin, project.jjPower, project.beats, panel, selected, more, full) {
         delay(250)
         if (!preview.playing) preview.seek(preview.time)
     }
@@ -323,7 +323,7 @@ fun EditorScreen(model: AppViewModel) {
             full -> full = false
             panel != Panel.NONE -> panel = Panel.NONE
             layer != null -> layer = null
-            group != null -> group = null
+            selected != null -> selected = null
             else -> model.close()
         }
     }
@@ -333,9 +333,9 @@ fun EditorScreen(model: AppViewModel) {
             if (!full) Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 RoundBtn(Ic.Back, "Kembali") { model.close() }
                 Txt(project.name, 14, FontWeight.Bold, modifier = Modifier.weight(1f).padding(horizontal = 10.dp), lines = 1)
-                RoundBtn(Ic.Spark, "Tanya ClipFlow") { preview.pause(); asking = true }
+                Btn("Tanya", Modifier.semantics { contentDescription = "Tanya ClipFlow" }, Style.SECONDARY, Ic.Spark) { preview.pause(); asking = true }
                 Spacer(Modifier.width(6.dp))
-                RoundBtn(Ic.Ratio, "Ukuran layar") { preview.pause(); panel = Panel.RATIO }
+                Btn(project.ratio, Modifier.semantics { contentDescription = "Ukuran layar" }, Style.SECONDARY, Ic.Ratio) { preview.pause(); panel = Panel.RATIO }
                 Spacer(Modifier.width(8.dp))
                 Btn("Ekspor", enabled = project.clips.isNotEmpty()) { preview.pause(); exportAsk = true }
             }
@@ -368,13 +368,13 @@ fun EditorScreen(model: AppViewModel) {
             if (!full) Timeline(
                 model, project, preview, selected, layer,
                 onSelect = { selected = if (selected == it) null else it; layer = null },
-                onLayer = { id -> if (layer == id) editLayer(id) else { layer = id; selected = null; group = null } },
+                onLayer = { id -> if (layer == id) editLayer(id) else { layer = id; selected = null } },
                 onTrim = { trimming = it },
             )
             if (full) Spacer(Modifier.height(8.dp))
             else if (panel == Panel.NONE) {
                 if (chosen != null) LayerTools(model, project, preview, chosen, { layer = it }) { editLayer(chosen.id) }
-                else ToolBar(model, project, preview, target, group, { group = it }, { selected = it }) { panel = it }
+                else ToolBar(model, project, preview, target, project.clips.any { it.id == selected }, more, { more = !more }, { selected = it; more = false }) { panel = it }
             } else Column(
                 Modifier.fillMaxWidth().height((LocalConfiguration.current.screenHeightDp * 0.36f).dp)
                     .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)).background(Ink.card).padding(horizontal = 16.dp, vertical = 10.dp),
@@ -633,6 +633,7 @@ private fun PanelBody(
             Btn("Terapkan ke semua klip", Modifier.fillMaxWidth(), Style.SECONDARY) { model.edit(project.copy(clips = project.clips.map { it.copy(volume = c.volume) })) }
         }
         Panel.FILTER -> clip?.let { c ->
+            Chips(listOf(Panel.FILTER to "Siap pakai", Panel.ADJUST to "Atur sendiri"), panel) { open(it) }
             EffectDemoStrip("filter", c.filter) { id -> model.edit(project.update(c.id) { it.copy(filter = id) }) }
             Btn("Terapkan ke semua klip", Modifier.fillMaxWidth(), Style.SECONDARY) { model.edit(project.copy(clips = project.clips.map { it.copy(filter = c.filter) })) }
         }
@@ -671,6 +672,7 @@ private fun PanelBody(
             }
         }
         Panel.ADJUST -> clip?.let { c ->
+            Chips(listOf(Panel.FILTER to "Siap pakai", Panel.ADJUST to "Atur sendiri"), panel) { open(it) }
             Txt("Terang", 13)
             ThinSlider(c.brightness, -1f..1f, ::done) { v -> slide(project.update(c.id) { it.copy(brightness = v) }) }
             Txt("Kontras", 13)

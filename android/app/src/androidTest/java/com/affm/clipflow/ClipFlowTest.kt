@@ -96,14 +96,19 @@ class ClipFlowTest {
         rule.waitForIdle()
     }
 
-    private val groups = mapOf(
-        "Potong" to listOf("Pisah", "Pisah semua", "Auto potong"), "Efek" to listOf("JJ", "Keyframe"),
-        "Warna" to listOf("Filter", "Atur warna"), "Teks" to listOf("Tulisan", "Subtitle"), "Audio" to listOf("Musik"),
-    )
+    private val mainTools = listOf("Tambah", "Musik", "Tulisan", "Subtitle", "JJ")
+    private val clipTools = listOf("Pisah", "Hapus", "Kecepatan", "Suara", "Efek", "Warna", "Gerakan", "Transisi", "Gandakan")
+    private val moreTools = listOf("Putar", "Auto potong", "Pisah semua", "Ke depan", "Ke belakang")
 
+    private fun shows(text: String) = rule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
+
+    /** Jalan yang sama dengan pengguna: pilih klip dulu untuk alat klip, tutup klip untuk menambah sesuatu. */
     private fun tool(text: String) {
-        val group = groups.entries.firstOrNull { text in it.value }?.key
-        if (group != null && rule.onAllNodesWithText(text).fetchSemanticsNodes().isEmpty()) tap("Grup $group")
+        if (!shows(text)) {
+            if (text in mainTools && shows("Tutup klip")) tap("Tutup klip")
+            if ((text in clipTools || text in moreTools) && shows("Edit klip")) tap("Edit klip")
+            if (text in moreTools && !shows(text)) tap("Lainnya")
+        }
         val node = rule.onAllNodesWithText(text).onLast()
         // Kisi alat tidak bisa digulir; isi panel bisa.
         runCatching { node.performScrollTo() }
@@ -351,7 +356,7 @@ class ClipFlowTest {
     @Test
     fun editorKeyframeJjTeksDanLacak() {
         buka()
-        tool("Keyframe")
+        tool("Gerakan")
         tool("Tambah titik")
         assertEquals(1, model.project!!.clips[0].keyframes.size)
         shot("11-keyframe")
@@ -389,7 +394,7 @@ class ClipFlowTest {
 
         // Penjelajah efek: kategori, isi, lalu pengatur satu efek.
         tap("Selesai")
-        tool("Efek klip")
+        tool("Efek")
         shot("32-kategori-efek")
         rule.onNodeWithText("Warna & Cahaya").performScrollTo().performClick()
         shot("33-efek-warna")
@@ -399,7 +404,8 @@ class ClipFlowTest {
         assertScreenShowsPicture()
         shot("34-atur-efek")
         tap("Selesai")
-        tool("Atur warna")
+        tool("Warna")
+        tap("Atur sendiri")
         shot("14-atur-warna")
     }
 
@@ -471,6 +477,9 @@ class ClipFlowTest {
     fun editorPisahUrungkanDanTeks() {
         buka()
         shot("05-editor")
+        tap("Edit klip")
+        shot("35-alat-klip")
+        tap("Tutup klip")
         val start = model.project!!.duration
         rule.onNodeWithContentDescription("Garis waktu").performTouchInput { swipeLeft(startX = right * 0.8f, endX = right * 0.3f, durationMillis = 400) }
         rule.waitForIdle()
@@ -494,7 +503,7 @@ class ClipFlowTest {
         buka()
         tool("Auto potong")
         rule.waitUntil(30_000) { model.busy.isEmpty() && model.project!!.clips.size == 2 }
-        tool("Filter")
+        tool("Warna")
         tool("Hitam putih")
         assertEquals("mono", model.project!!.clips[0].filter)
         shot("07-editor-filter")
@@ -522,10 +531,10 @@ class ClipFlowTest {
     fun lapisanBertumpukPenandaDanPisahSemua() {
         buka()
         rule.runOnUiThread { model.edit(model.project!!.copy(ratio = "9:16")) }
-        tap("Grup Tambah")
+        tool("Tambah")
         shot("21-menu-tambah")
         tap("Bentuk Bintang")
-        tap("Grup Tambah")
+        tool("Tambah")
         tap("Bentuk Hati")
         assertEquals(listOf("bintang", "hati"), model.project!!.texts.map { it.shape })
         rule.onNodeWithContentDescription("Garis waktu").performTouchInput { swipeLeft(startX = right * 0.8f, endX = right * 0.5f, durationMillis = 400) }
