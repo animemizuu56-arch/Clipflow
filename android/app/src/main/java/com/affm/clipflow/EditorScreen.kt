@@ -364,7 +364,7 @@ fun EditorScreen(model: AppViewModel) {
                 RoundBtn(Ic.Marker, "Tandai") { model.edit(project.toggleMarker(preview.time)) }
                 RoundBtn(if (full) Ic.Shrink else Ic.Expand, if (full) "Keluar layar penuh" else "Layar penuh") { full = !full; panel = Panel.NONE }
             }
-            // Saat panel terbuka garis waktu disembunyikan supaya ruang aturnya luas.
+            // Timeline tetap terlihat; panel pengaturan bawah mendapat ruang lebih luas.
             if (!full) Timeline(
                 model, project, preview, selected, layer,
                 onSelect = { selected = if (selected == it) null else it; layer = null },
@@ -376,7 +376,7 @@ fun EditorScreen(model: AppViewModel) {
                 if (chosen != null) LayerTools(model, project, preview, chosen, { layer = it }) { editLayer(chosen.id) }
                 else ToolBar(model, project, preview, target, group, { group = it }, { selected = it }) { panel = it }
             } else Column(
-                Modifier.fillMaxWidth().height((LocalConfiguration.current.screenHeightDp * if (panel == Panel.EFFECTS) 0.44f else 0.40f).dp)
+                Modifier.fillMaxWidth().height((LocalConfiguration.current.screenHeightDp * 0.56f).dp)
                     .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)).background(Ink.card).padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
