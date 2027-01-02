@@ -365,7 +365,7 @@ fun EditorScreen(model: AppViewModel) {
                 RoundBtn(if (full) Ic.Shrink else Ic.Expand, if (full) "Keluar layar penuh" else "Layar penuh") { full = !full; panel = Panel.NONE }
             }
             // Saat panel terbuka garis waktu disembunyikan supaya ruang aturnya luas.
-            if (!full && panel == Panel.NONE) Timeline(
+            if (!full) Timeline(
                 model, project, preview, selected, layer,
                 onSelect = { selected = if (selected == it) null else it; layer = null },
                 onLayer = { id -> if (layer == id) editLayer(id) else { layer = id; selected = null; group = null } },
@@ -376,7 +376,7 @@ fun EditorScreen(model: AppViewModel) {
                 if (chosen != null) LayerTools(model, project, preview, chosen, { layer = it }) { editLayer(chosen.id) }
                 else ToolBar(model, project, preview, target, group, { group = it }, { selected = it }) { panel = it }
             } else Column(
-                Modifier.fillMaxWidth().height((LocalConfiguration.current.screenHeightDp * if (panel == Panel.EFFECTS) 0.52f else 0.46f).dp)
+                Modifier.fillMaxWidth().height((LocalConfiguration.current.screenHeightDp * if (panel == Panel.EFFECTS) 0.44f else 0.40f).dp)
                     .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)).background(Ink.card).padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -385,7 +385,10 @@ fun EditorScreen(model: AppViewModel) {
                     Txt(panel.title, 16, FontWeight.Bold, modifier = Modifier.weight(1f))
                     RoundBtn(Ic.Check, "Selesai") { panel = Panel.NONE }
                 }
-                Scrubber(preview, project.duration)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Txt("Waktu", 12, color = Ink.muted)
+                    Box(Modifier.weight(1f)) { Scrubber(preview, project.duration) }
+                }
                 key(panel) {
                     Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), Arrangement.spacedBy(10.dp)) {
                         PanelBody(model, project, preview, panel, target, picked, { picked = it }, { panel = it }) { id -> preview.pause(); aiming = id }
