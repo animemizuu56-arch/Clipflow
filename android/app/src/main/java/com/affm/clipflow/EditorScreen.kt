@@ -376,7 +376,7 @@ fun EditorScreen(model: AppViewModel) {
                 if (chosen != null) LayerTools(model, project, preview, chosen, { layer = it }) { editLayer(chosen.id) }
                 else ToolBar(model, project, preview, target, group, { group = it }, { selected = it }) { panel = it }
             } else Column(
-                Modifier.fillMaxWidth().height((LocalConfiguration.current.screenHeightDp * 0.56f).dp)
+                Modifier.fillMaxWidth().height((LocalConfiguration.current.screenHeightDp * 0.36f).dp)
                     .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)).background(Ink.card).padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
